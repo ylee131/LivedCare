@@ -1,8 +1,8 @@
 @AGENTS.md
 
-# CareBridge — guidance for coding sessions
+# LivedCare — guidance for coding sessions
 
-CareBridge is a patient-facing tool that helps people find where an existing care plan may conflict with their real life, and prepares them to raise those barriers with their care team.
+LivedCare is a patient-facing tool that helps people find where an existing care plan may conflict with their real life, and prepares them to raise those barriers with their care team.
 
 **Thesis:** a medically appropriate care plan is not necessarily a feasible care plan.
 **Goal:** help patients participate in care planning. It is NOT to make patients more "compliant", and NEVER to change treatment.

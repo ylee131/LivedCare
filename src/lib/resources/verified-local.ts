@@ -6,7 +6,7 @@ import type { Resource, ResourceProvider, ResourceQuery } from "./types";
  * IMPORTANT: These entries point to official program websites, but they have
  * NOT yet been re-verified by a person for this build (no network access was
  * available when they were written). They are marked `sample_unverified` and
- * the UI labels them "Sample listing". Before using CareBridge with real
+ * the UI labels them "Sample listing". Before using LivedCare with real
  * patients, a person should confirm each entry against its official source,
  * then set `verification: "verified"` and `verifiedOn` to the date checked.
  *

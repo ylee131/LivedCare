@@ -5,7 +5,7 @@ export function SiteHeader() {
   return (
     <header className="print:hidden">
       <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4 sm:px-8 sm:py-5">
-        <Link href="/" className="rounded-xl" aria-label="CareBridge home">
+        <Link href="/" className="rounded-xl" aria-label="LivedCare home">
           <Logo />
         </Link>
         <nav aria-label="Main" className="flex items-center gap-1 text-[0.95rem] font-semibold">

@@ -46,7 +46,7 @@ export function HowWeChecked({ result }: { result: AnalysisResult }) {
         )}
         <p>
           <Link href="/evaluation" className="font-semibold text-brand-700 underline underline-offset-4">
-            See how CareBridge is tested
+            See how LivedCare is tested
           </Link>
         </p>
       </div>

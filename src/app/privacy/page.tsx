@@ -34,7 +34,7 @@ const POINTS = [
   {
     icon: Ban,
     title: "Not for protected health information",
-    body: "CareBridge is a prototype. It is not designed to hold protected health information. Please don't enter your name, date of birth, address, medical record number, insurance ID, or anything else that identifies you.",
+    body: "LivedCare is a prototype. It is not designed to hold protected health information. Please don't enter your name, date of birth, address, medical record number, insurance ID, or anything else that identifies you.",
   },
 ];
 
@@ -45,7 +45,7 @@ export default function PrivacyPage() {
       <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-5 pb-16 pt-4 sm:px-8 sm:pt-8">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Privacy, in plain language</h1>
         <p className="mt-3 text-lg leading-relaxed text-ink-soft">
-          CareBridge is built to need as little information as possible. Here is exactly what happens to what you share.
+          LivedCare is built to need as little information as possible. Here is exactly what happens to what you share.
         </p>
         <ul className="mt-8 space-y-3">
           {POINTS.map((p) => (
@@ -61,9 +61,9 @@ export default function PrivacyPage() {
           ))}
         </ul>
         <div className="mt-8 rounded-3xl bg-sunken p-5 leading-relaxed text-ink-soft ring-1 ring-line">
-          <h2 className="font-bold text-ink">What CareBridge is not</h2>
+          <h2 className="font-bold text-ink">What LivedCare is not</h2>
           <p className="mt-1">
-            CareBridge does not provide medical advice, diagnose, or change your treatment. It helps you prepare
+            LivedCare does not provide medical advice, diagnose, or change your treatment. It helps you prepare
             questions for your care team. If you think you are having a medical emergency, call 911.
           </p>
         </div>

@@ -13,7 +13,7 @@ export function Logo() {
   return (
     <span className="inline-flex items-center gap-2.5">
       <LogoMark />
-      <span className="text-[1.15rem] font-bold tracking-tight text-ink">CareBridge</span>
+      <span className="text-[1.15rem] font-bold tracking-tight text-ink">LivedCare</span>
     </span>
   );
 }

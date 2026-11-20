@@ -39,7 +39,7 @@ export default function Home() {
               Make your care plan <span className="text-brand-700">fit your life.</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-soft sm:text-xl">
-              Tell us what your healthcare team recommended and what might make it difficult. CareBridge will help you
+              Tell us what your healthcare team recommended and what might make it difficult. LivedCare will help you
               organize what to discuss with your care team.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -88,7 +88,7 @@ export default function Home() {
                 A good plan should also be a doable plan.
               </h2>
               <p className="mt-4 text-lg leading-relaxed text-ink-soft">
-                Work schedules, rides, costs, and caring for family can all get in the way. CareBridge helps you notice
+                Work schedules, rides, costs, and caring for family can all get in the way. LivedCare helps you notice
                 those things early — and gives you the words to bring them up, so your care team can help plan around
                 your life.
               </p>
@@ -112,7 +112,7 @@ export default function Home() {
             className="mt-12 rounded-3xl bg-sunken p-5 text-[0.95rem] leading-relaxed text-ink-soft ring-1 ring-line sm:p-6"
           >
             <p>
-              <strong className="text-ink">CareBridge does not provide medical advice or change your treatment.</strong>{" "}
+              <strong className="text-ink">LivedCare does not provide medical advice or change your treatment.</strong>{" "}
               Please do not enter your name, date of birth, address, medical record number, or other identifying
               information.{" "}
               <Link href="/privacy" className="font-semibold text-brand-700 underline underline-offset-4">

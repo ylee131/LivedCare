@@ -3,11 +3,11 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "CareBridge — Make your care plan fit your life",
-    template: "%s · CareBridge",
+    default: "LivedCare — Make your care plan fit your life",
+    template: "%s · LivedCare",
   },
   description:
-    "Tell us what your healthcare team recommended and what might make it difficult. CareBridge helps you organize what to discuss with your care team.",
+    "Tell us what your healthcare team recommended and what might make it difficult. LivedCare helps you organize what to discuss with your care team.",
   robots: { index: true, follow: true },
 };
 

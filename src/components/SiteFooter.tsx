@@ -8,7 +8,7 @@ export function SiteFooter() {
         <div className="flex items-center gap-2.5">
           <LogoMark className="h-6 w-6" />
           <span>
-            CareBridge is a prototype. It does not give medical advice. In an emergency, call 911.
+            LivedCare is a prototype. It does not give medical advice. In an emergency, call 911.
           </span>
         </div>
         <nav aria-label="Footer" className="flex gap-5 font-semibold">

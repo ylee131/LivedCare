@@ -1,8 +1,8 @@
-# CareBridge
+# LivedCare
 
 **Make your care plan fit your life.**
 
-CareBridge is a patient-facing, AI-assisted prototype. It helps people see where a care plan may clash with their real life, and helps them bring those barriers to the right person before the barriers lead them to delay, give up on, or quietly change their care.
+LivedCare is a patient-facing, AI-assisted prototype. It helps people see where a care plan may clash with their real life, and helps them bring those barriers to the right person before the barriers lead them to delay, give up on, or quietly change their care.
 
 > A medically appropriate care plan is not necessarily a feasible care plan.
 
@@ -21,7 +21,7 @@ Help patients answer four questions:
 
 ## Target audience
 
-Adults managing outpatient care who may face cost, insurance, transportation, scheduling, caregiving, food, pharmacy, language, technology, housing, or accessibility barriers, or who are unfamiliar with the healthcare system. CareBridge never assumes a barrier from who someone is.
+Adults managing outpatient care who may face cost, insurance, transportation, scheduling, caregiving, food, pharmacy, language, technology, housing, or accessibility barriers, or who are unfamiliar with the healthcare system. LivedCare never assumes a barrier from who someone is.
 
 ## Behavioral goal
 

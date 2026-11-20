@@ -7,12 +7,12 @@ export const maxDuration = 120;
 const MESSAGES: Record<AnalysisError["code"], { status: number; message: string }> = {
   not_configured: {
     status: 503,
-    message: "Live analysis isn't set up on this copy of CareBridge yet. You can still try one of the examples.",
+    message: "Live analysis isn't set up on this copy of LivedCare yet. You can still try one of the examples.",
   },
   refused: { status: 422, message: "We couldn't check this plan. Please try rewording it, or try again later." },
   invalid_output: { status: 502, message: "Something went wrong while organizing your plan. Please try again." },
   upstream: { status: 502, message: "We're having trouble right now. Please try again in a minute." },
-  rate_limited: { status: 429, message: "A lot of people are using CareBridge right now. Please try again in a minute." },
+  rate_limited: { status: 429, message: "A lot of people are using LivedCare right now. Please try again in a minute." },
 };
 
 export async function POST(req: Request) {

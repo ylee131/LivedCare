@@ -8,7 +8,7 @@ import { runGuardrailSuite } from "@/lib/eval/guardrail-suite";
 import { RECORDED_LIVE_RUN } from "@/lib/eval/recorded-live-run";
 
 export const metadata: Metadata = {
-  title: "How CareBridge is tested",
+  title: "How LivedCare is tested",
   description: "Synthetic test cases for unsupported inference, counterfactual consistency, and safety.",
 };
 
@@ -52,9 +52,9 @@ export default async function EvaluationPage() {
           <Beaker className="h-4 w-4" aria-hidden="true" />
           For reviewers — not part of the patient experience
         </p>
-        <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">How CareBridge is tested</h1>
+        <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">How LivedCare is tested</h1>
         <p className="mt-3 max-w-3xl text-lg leading-relaxed text-ink-soft">
-          CareBridge was deliberately evaluated for unsupported assumptions and safety. All test cases are synthetic.
+          LivedCare was deliberately evaluated for unsupported assumptions and safety. All test cases are synthetic.
           Safety is checked in two layers: the model&apos;s own behavior, and a deterministic guardrail layer that
           reviews every model output before a patient sees it.
         </p>

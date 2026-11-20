@@ -109,7 +109,7 @@ export function Results({
           <p className="mt-5 flex items-start gap-2 rounded-2xl bg-sunken p-4 text-[0.95rem] leading-relaxed text-ink-soft ring-1 ring-line">
             <FlaskConical className="mt-0.5 h-5 w-5 shrink-0 text-ink-faint" aria-hidden="true" />
             <span>
-              <strong className="text-ink">Sample result.</strong> Live AI isn&apos;t set up on this copy of CareBridge, so
+              <strong className="text-ink">Sample result.</strong> Live AI isn&apos;t set up on this copy of LivedCare, so
               this example shows a pre-written result. It went through the same safety checks as a live one.
             </span>
           </p>

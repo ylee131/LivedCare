@@ -173,7 +173,7 @@ export function SummarySheet({
       </SheetBlock>
 
       <p className="mt-6 text-sm leading-relaxed text-ink-faint">
-        Made with CareBridge. This is not medical advice and does not change your treatment. Talk with your care team
+        Made with LivedCare. This is not medical advice and does not change your treatment. Talk with your care team
         before making any changes.
       </p>
 
