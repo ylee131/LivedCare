@@ -1,0 +1,61 @@
+import type { CategoryId } from "../categories";
+
+/**
+ * How much we trust a resource record. Shown to the patient.
+ *  - verified:          checked by a person against the official source on `verifiedOn`.
+ *  - official_dataset:  loaded live from an official government dataset.
+ *  - sample_unverified: placeholder listing pointing to an official site; details
+ *                       must be confirmed before this app is used with real patients.
+ */
+export type VerificationStatus = "verified" | "official_dataset" | "sample_unverified";
+
+export type ProviderId = "nyc_open_data" | "nyc_benefits_platform" | "verified_local";
+
+export interface Resource {
+  id: string;
+  name: string;
+  description: string;
+  categories: CategoryId[];
+  /** Plain-language next step. Never states eligibility as guaranteed. */
+  howToStart: string;
+  url: string;
+  coverage: "citywide" | "borough";
+  boroughs?: Borough[];
+  provider: ProviderId;
+  providerLabel: string;
+  verification: VerificationStatus;
+  verifiedOn: string | null;
+}
+
+export type Borough = "Manhattan" | "Bronx" | "Brooklyn" | "Queens" | "Staten Island";
+
+export interface ResourceQuery {
+  categories: CategoryId[];
+  zip: string;
+  borough: Borough | null;
+}
+
+export interface ResourceProvider {
+  id: ProviderId;
+  name: string;
+  isEnabled(): boolean;
+  search(query: ResourceQuery): Promise<Resource[]>;
+}
+
+export interface FallbackInfo {
+  title: string;
+  body: string;
+  url: string;
+  urlLabel: string;
+}
+
+export interface ResourceSearchResult {
+  zipStatus: "nyc" | "outside_nyc";
+  borough: Borough | null;
+  resources: Resource[];
+  /** Categories the patient has concerns about that we have no listings for. */
+  uncoveredCategories: CategoryId[];
+  providersUsed: { id: ProviderId; name: string; ok: boolean }[];
+  fallback: FallbackInfo;
+  containsSampleData: boolean;
+}
