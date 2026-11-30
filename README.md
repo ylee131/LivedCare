@@ -59,11 +59,16 @@ A calm, mobile-first guided flow (not a chatbot):
 2. **Your life.** Free text, optional "I want to think about this" topics, and a confidence check. If the text looks like it contains an email, phone number, ID number, address and so on, submission **pauses** so the patient can edit. Nothing is sent automatically.
 3. **Your Care Plan Check**, presented as *a conversation guide, not a new care plan*:
    - **Plan at a glance** plus the reminder "This is a conversation guide, not a new care plan."
-   - **Feasibility map:** each step marked *Looks workable* / *Worth discussing* / *Need more information*. Concern chips are solid for "You told us" and dashed for "Worth asking", details sit behind a "Why?" toggle, and combined barriers ("these add up") are shown inline. A step gets a "Find … support near me" link only where the resource directory has listings for that concern.
+   - **Feasibility map:** each step marked *Looks workable* / *Worth discussing* / *Need more information*. It separates what the patient said from what LivedCare inferred:
+     - a chip is solid "You told us" only where the patient described a difficulty and connected it to that step;
+     - stated circumstances ("You mentioned: 'I don't have a car'") and inferred effects ("May affect this step") are dashed and labeled as worth asking about.
+
+     Details sit behind a "Why?" toggle, and combined barriers ("may add up") are shown inline. A step gets a "Find … support near me" link only where the resource directory has listings for that concern.
+   - **Journey navigation:** a slim sticky rail on desktop (How my plan fits → What could help → What to ask → Where to get help → My summary) and a compact sticky section bar on phones and tablets. It starts below the top-level summary.
    - **Your next steps:** three equal pathways. *Ask my care team*, *Find the right person*, *Find support near me*.
    - **What would make this workable?** An interactive, one-concern-at-a-time explorer. The options picked become questions.
    - **Questions to bring to your care team:** 3–5 under "Questions I may want to ask first". The rest are under a collapsed "More questions I could ask". Every question can be included in or left out of the summary.
-   - **People who may be able to help:** role-specific, cautious descriptions ("may help…").
+   - **People who may be able to help:** 2–3 "People I might ask first", with every other relevant role behind "See more". Descriptions are role-specific and cautious ("may help…").
    - **Find support near me:** optional ZIP code. Listings are grouped by the patient's own concerns (e.g. "Help getting to appointments"), each shows its source, and a "Talk to a person" 211 card is always visible.
    - **Bring this to your next conversation:** a printable summary labeled *Discussion guide — not medical advice*, ending with "Do not change your treatment based on this summary."
    - **How LivedCare checked this:** what the safety layer did, and its limits.
@@ -106,6 +111,7 @@ Key files: `src/lib/schema.ts`, `prompt.ts`, `analyze.ts`, `guardrails.ts`, `pri
 ## Responsible-AI principles
 
 - **Ask, don't assume.** Every concern is labeled `PATIENT_STATED`, `POSSIBLE`, or `NEEDS_CLARIFICATION`. The guardrails *enforce* this:
+  - a stated circumstance ("I don't have a car") is not a stated difficulty, and a difficulty counts as stated for a step only where the patient's words mention that step's activity;
   - `PATIENT_STATED` must quote the patient verbatim, or it is downgraded.
   - Concerns with no basis are removed.
   - A preference such as "I prefer Spanish" or an insurance type is never treated as a barrier.

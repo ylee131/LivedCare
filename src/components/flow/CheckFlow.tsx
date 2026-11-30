@@ -198,7 +198,12 @@ export function CheckFlow() {
   }
 
   return (
-    <div ref={headingRef} className="mx-auto w-full max-w-3xl px-5 pb-16 pt-2 sm:px-8 sm:pt-6 print:max-w-none print:p-0">
+    <div
+      ref={headingRef}
+      className={`mx-auto w-full px-5 pb-16 pt-2 sm:px-8 sm:pt-6 print:max-w-none print:p-0 ${
+        phase === "results" ? "max-w-3xl lg:max-w-5xl" : "max-w-3xl"
+      }`}
+    >
       {phase === null && <div className="min-h-[60vh]" aria-busy="true" />}
       {phase === "intro" && (
         <IntroCheckpoint

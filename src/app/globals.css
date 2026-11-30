@@ -3,17 +3,21 @@
 
 /*
  * LivedCare design tokens.
- * Calm, warm, and non-clinical: cream canvas, deep teal ink, and soft status
- * colors that avoid "alarm red". All text pairs meet WCAG AA contrast.
+ * Warm, calm, non-clinical. A simple visual language:
+ *   green  = understanding my situation (brand, status, selection, progress)
+ *   amber  = taking action / finding support (resources, "where to get help")
+ * Amber is never used for risk, warning, or severity. No "alarm red".
+ * Large surfaces stay neutral (alabaster / stone); color is used as accent.
+ * All text pairs meet WCAG AA contrast.
  */
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --color-canvas: #fbf8f3;
+  --color-canvas: #faf8f4; /* warm alabaster */
   --color-surface: #ffffff;
-  --color-sunken: #f4efe6;
-  --color-line: #e8e1d5;
-  --color-line-strong: #d6ccbc;
+  --color-sunken: #f3f0ea; /* soft stone */
+  --color-line: #e7e2d9;
+  --color-line-strong: #d5cdc0;
 
   --color-ink: #1d2a29;
   --color-ink-soft: #4a5857;
@@ -35,17 +39,24 @@
   --color-ok-ink: #22663a;
   --color-ok-dot: #3f9a5c;
 
-  /* Status: Worth discussing (warm apricot, not red) */
-  --color-talk-bg: #fdf0e1;
-  --color-talk-line: #f3d2aa;
-  --color-talk-ink: #8a4b0f;
-  --color-talk-dot: #d9822b;
+  /* Status: Worth discussing — the conversation color (brand family) */
+  --color-discuss-bg: #e8f3f0;
+  --color-discuss-line: #b9dbd3;
+  --color-discuss-ink: #164e47;
+  --color-discuss-dot: #1f7065;
 
-  /* Status: Need more information */
-  --color-ask-bg: #eef0fb;
-  --color-ask-line: #cfd4f2;
-  --color-ask-ink: #3c4590;
-  --color-ask-dot: #6470c9;
+  /* Action / support accent (restrained amber): resources, "where to get help".
+     Never used for risk or severity. */
+  --color-talk-bg: #fbf1e4;
+  --color-talk-line: #f0d3ad;
+  --color-talk-ink: #85480f;
+  --color-talk-dot: #d0822f;
+
+  /* Status: Need more information / worth asking — quiet cool neutral */
+  --color-ask-bg: #eef2f4;
+  --color-ask-line: #d2dce1;
+  --color-ask-ink: #3b5561;
+  --color-ask-dot: #6d8996;
 
   /* Test failures only (evaluation page) */
   --color-bad-bg: #fdecea;

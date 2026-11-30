@@ -30,8 +30,10 @@ export function SummarySheet({
   const [copied, setCopied] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
+  // Keep what the patient SAID apart from what LivedCare inferred.
   const stated = result.issues.filter((i) => i.certainty === "PATIENT_STATED");
-  const unsure = result.issues.filter((i) => i.certainty !== "PATIENT_STATED");
+  const mentioned = result.issues.filter((i) => i.certainty !== "PATIENT_STATED" && i.evidenceSource === "patient_text");
+  const unsure = result.issues.filter((i) => i.certainty !== "PATIENT_STATED" && i.evidenceSource !== "patient_text");
 
   async function copy() {
     const lines = [
@@ -54,7 +56,7 @@ export function SummarySheet({
     <section
       id="summary"
       aria-labelledby={`${id}-title`}
-      className="mt-16 scroll-mt-6 rounded-4xl bg-surface p-5 shadow-lift ring-1 ring-line sm:p-8 print:mt-0 print:rounded-none print:p-0 print:shadow-none print:ring-0"
+      className="mt-16 scroll-mt-24 rounded-4xl lg:scroll-mt-8 bg-surface p-5 shadow-lift ring-1 ring-line sm:p-8 print:mt-0 print:rounded-none print:p-0 print:shadow-none print:ring-0"
     >
       <div className="mb-6 rounded-3xl bg-brand-50 p-5 ring-1 ring-brand-100 print:hidden">
         <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Bring this to your next conversation</h2>
@@ -87,9 +89,9 @@ export function SummarySheet({
         </ol>
       </SheetBlock>
 
-      <SheetBlock title="Things that may be difficult">
+      <SheetBlock title="Things I said may be difficult">
         {stated.length === 0 ? (
-          <p className="text-ink-soft">Nothing right now.</p>
+          <p className="text-ink-soft">None listed.</p>
         ) : (
           <ul className="space-y-2">
             {stated.map((i) => (
@@ -99,6 +101,18 @@ export function SummarySheet({
               </li>
             ))}
           </ul>
+        )}
+        {mentioned.length > 0 && (
+          <div className="mt-4">
+            <p className="font-semibold">Things I mentioned that may be worth discussing</p>
+            <ul className="mt-1 space-y-1.5">
+              {mentioned.map((i) => (
+                <li key={i.id} className="leading-relaxed">
+                  <span className="font-semibold">{CATEGORIES[i.category].label}:</span> “{i.evidence}”
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {unsure.length > 0 && (
           <div className="mt-4">

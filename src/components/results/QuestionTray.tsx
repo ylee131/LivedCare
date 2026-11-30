@@ -48,7 +48,7 @@ export function QuestionTray({ count, heroId }: { count: number; heroId: string 
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] transition-all duration-300 print:hidden ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] transition-all duration-300 lg:hidden print:hidden ${
         show ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
       }`}
       aria-hidden={!show}

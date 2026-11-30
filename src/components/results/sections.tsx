@@ -18,8 +18,9 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { roleDescription } from "@/lib/categories";
+import { prioritizePeople } from "@/lib/people-priority";
 import type { PersonnelSuggestion } from "@/lib/schema";
 import type { ListedQuestion } from "./Results";
 
@@ -37,7 +38,7 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-6">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-24 lg:scroll-mt-8">
       <div className="flex items-center gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
           {icon}
@@ -191,7 +192,37 @@ function roleIcon(role: string): LucideIcon {
   return ROLE_ICONS.find(([re]) => re.test(role))?.[1] ?? UserRound;
 }
 
-export function WhoCanHelp({ personnel }: { personnel: PersonnelSuggestion[] }) {
+function PersonCard({ p }: { p: PersonnelSuggestion }) {
+  return (
+    <li className="flex items-start gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+        {createElement(roleIcon(p.role), { className: "h-5 w-5", "aria-hidden": true })}
+      </span>
+      <div className="min-w-0">
+        <p className="font-bold leading-snug">{p.role}</p>
+        <p className="mt-1 text-[0.95rem] leading-relaxed text-ink-soft">{roleDescription(p.role)}</p>
+        <p className="mt-2 flex flex-wrap gap-1.5">
+          <span className="sr-only">Related to what you shared: </span>
+          {p.categories.map((c) => (
+            <span key={c} className="rounded-lg bg-sunken px-2 py-0.5 text-xs font-semibold text-ink-soft">
+              {c}
+            </span>
+          ))}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+export function WhoCanHelp({
+  personnel,
+  issues,
+}: {
+  personnel: PersonnelSuggestion[];
+  issues: { category: string; certainty: string }[];
+}) {
+  // Presentation only: every role mapping is kept; 2–3 are suggested first.
+  const { first, more } = prioritizePeople(personnel, issues);
   return (
     <Section
       id="help"
@@ -199,30 +230,25 @@ export function WhoCanHelp({ personnel }: { personnel: PersonnelSuggestion[] }) 
       title="People who may be able to help"
       intro="Not every clinic has every role. You can ask your care team who's right for you."
     >
-      <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-        {personnel.map((p) => {
-          const Icon = roleIcon(p.role);
-          return (
-            <li key={p.role} className="flex items-start gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700 ring-1 ring-brand-100">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="font-bold leading-snug">{p.role}</p>
-                <p className="mt-1 text-[0.95rem] leading-relaxed text-ink-soft">{roleDescription(p.role)}</p>
-                <p className="mt-2 flex flex-wrap gap-1.5">
-                  <span className="sr-only">Related to what you shared: </span>
-                  {p.categories.map((c) => (
-                    <span key={c} className="rounded-lg bg-sunken px-2 py-0.5 text-xs font-semibold text-ink-soft">
-                      {c}
-                    </span>
-                  ))}
-                </p>
-              </div>
-            </li>
-          );
-        })}
+      <h3 className="text-lg font-bold">People I might ask first</h3>
+      <ul className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        {first.map((p) => (
+          <PersonCard key={p.role} p={p} />
+        ))}
       </ul>
+      {more.length > 0 && (
+        <details className="group mt-3">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-xl px-1 font-semibold text-brand-700 hover:text-brand-900">
+            <span className="group-open:hidden">See more people who may be able to help ({more.length}) →</span>
+            <span className="hidden group-open:inline">Show fewer</span>
+          </summary>
+          <ul className="mt-2 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            {more.map((p) => (
+              <PersonCard key={p.role} p={p} />
+            ))}
+          </ul>
+        </details>
+      )}
     </Section>
   );
 }

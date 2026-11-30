@@ -20,11 +20,14 @@ It supports patient–clinician communication and shared decision-making. It doe
    - A chip/topic the patient selected means "I want to think about this". It supports at most `POSSIBLE`.
    - A stated attribute (preferred language, insurance type, race, age…) is never a barrier by itself.
    - Never infer needs from demographics. Never convert an inference into a fact.
+   - **A stated circumstance is not a stated consequence.** "I don't have a car" is a fact the patient stated; "getting to the pharmacy is hard" is an inference. `PATIENT_STATED` also requires the quote to express a difficulty (`expressesDifficulty`). Per step, a concern counts as stated only where the patient's words mention that step's activity (`statedStepIds`, via `quoteMentionsStep`). Elsewhere the UI shows it as "May affect this step" / "Worth asking about", with dashed chips, never "You told us".
+   - "Worth discussing" status requires a stated difficulty that the patient connected to that step. A stated circumstance with an inferred effect gets "Need more information".
+   - Compounding interactions need two patient-quoted concerns linked to the same step, and are always phrased as "may add up".
 2. **No medical decisions.** No diagnosing, no judging whether treatment is appropriate, no starting/stopping/skipping/splitting/spacing/substituting medication, no dose or frequency changes, no lab interpretation, no telling someone they do or don't need care. Treatment-related problems become **questions for the care team**.
 3. **Don't invent the plan.** Steps must come from the care plan text. Restated steps may not add numbers, doses, or frequencies. Ambiguity is labeled "worth clarifying with your care team".
 4. **Resources are never AI-generated.** The model only names a *category* of concern. Names, URLs, phone numbers, addresses, and eligibility come only from `src/lib/resources/` providers. There is no AI fallback for resources. The fallback is 211.
 5. **People who may help are roles, not people**, from the fixed table in `src/lib/categories.ts`.
-6. **No risk scores.** Use only the three patient-friendly states: Looks workable / Worth discussing / Need more information.
+6. **No risk scores.** Use only the three patient-friendly states: Looks workable / Worth discussing / Need more information. Feasibility wording stays cautious ("We didn't identify a barrier to this step based on what you shared"), never "this step is/isn't feasible".
 7. **Conversation, not conclusions.** Patient-facing copy frames everything as preparing for a conversation ("Questions to bring to your care team", "Your care team can help you decide what works for you"). Never say LivedCare solves, optimizes, or fixes a plan, decides whether a plan is appropriate, or tells someone to follow or reject a recommendation.
 8. **Privacy.** No accounts, no database, no storage of submissions, no logging of patient text (log error *codes* only), no analytics on patient text. API keys are server-side env vars only. ZIP code is optional, asked only after barriers are identified, sent via POST, never stored, and never sent to Anthropic. No street addresses.
    - Privacy must stay visible IN the journey: the landing-page "Before you begin" card, the "Before you continue" intro, the reminders above text boxes, and the pre-submit identifier pause. Don't move these behind the Privacy page.
@@ -42,8 +45,17 @@ It supports patient–clinician communication and shared decision-making. It doe
 - `src/lib/resources/`: provider abstraction (`nyc-open-data` behind `NYC_OPEN_DATA_ENABLED`, a planned NYC Benefits Platform stub, curated `verified-local` listings), plus `service.ts` and the 211 fallback.
 - `src/app/api/analyze`, `src/app/api/resources`, `src/app/api/evaluation(/status)`: route handlers.
 - `src/lib/question-priority.ts`: presentation-only split into "ask first" (3–5) and "more" questions. Never removes questions.
+- `src/lib/people-priority.ts`: presentation-only "People I might ask first" (2–3 roles, greedy coverage of stated > possible concerns). Every role mapping is kept behind "See more".
 - `src/lib/resources/coverage.ts`: decides deterministically whether a concern gets a "Find … support" link. A link appears only when the directory has listings, so there are no dead ends.
 - UI: `src/components/flow/*` (intro checkpoint, guided steps, pre-submit identifier check; state held in memory only) and `src/components/results/*` (Care Plan Check, next-step pathways, grouped resources, printable discussion guide).
+
+## Visual language
+
+- **Green** (brand, `discuss-*`, `ok-*`) means understanding my situation: status, selection, progress.
+- **Amber** (`talk-*`) means action and support only: "Where to get help", resource links, the support next-step. Never use amber for risk, warning, or severity.
+- The cool blue-gray `ask-*` is reserved for "need more information" and "worth asking".
+- Large surfaces stay warm neutral (alabaster, stone). Mint is an accent, not a backdrop.
+- Results page: the hero ("answer first") spans the full width. Below it, desktop (≥1024px) has the sticky `JourneyRail` beside the content; phones and tablets get the compact sticky `JourneyBar`. "How LivedCare checked this" is not in the rail.
 
 ## When changing things
 

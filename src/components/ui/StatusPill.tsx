@@ -2,7 +2,7 @@ import type { StepStatus, Certainty } from "@/lib/schema";
 
 export const STATUS_META: Record<StepStatus, { label: string; short: string; bg: string; ink: string; dot: string; line: string }> = {
   workable: { label: "Looks workable", short: "Workable", bg: "bg-ok-bg", ink: "text-ok-ink", dot: "bg-ok-dot", line: "ring-ok-line" },
-  discuss: { label: "Worth discussing", short: "Discuss", bg: "bg-talk-bg", ink: "text-talk-ink", dot: "bg-talk-dot", line: "ring-talk-line" },
+  discuss: { label: "Worth discussing", short: "Discuss", bg: "bg-discuss-bg", ink: "text-discuss-ink", dot: "bg-discuss-dot", line: "ring-discuss-line" },
   more_info: { label: "Need more information", short: "More info", bg: "bg-ask-bg", ink: "text-ask-ink", dot: "bg-ask-dot", line: "ring-ask-line" },
 };
 
@@ -22,12 +22,12 @@ export const CERTAINTY_META: Record<Certainty, { label: string; evidenceLabel: s
   PATIENT_STATED: {
     label: "You told us",
     evidenceLabel: "You said",
-    help: "You described this as something that makes the plan harder.",
+    help: "Your own words described this as hard.",
   },
   POSSIBLE: {
     label: "Worth asking about",
-    evidenceLabel: "Based on",
-    help: "You didn't say this is a problem, but it may be worth asking about.",
+    evidenceLabel: "You mentioned",
+    help: "You mentioned something that may be relevant. You didn't say it's a problem, so it may be worth asking about.",
   },
   NEEDS_CLARIFICATION: {
     label: "Not sure yet",
@@ -38,7 +38,7 @@ export const CERTAINTY_META: Record<Certainty, { label: string; evidenceLabel: s
 
 export function CertaintyTag({ certainty }: { certainty: Certainty }) {
   const styles: Record<Certainty, string> = {
-    PATIENT_STATED: "bg-talk-bg text-talk-ink",
+    PATIENT_STATED: "bg-discuss-bg text-discuss-ink",
     POSSIBLE: "bg-sunken text-ink-soft",
     NEEDS_CLARIFICATION: "bg-ask-bg text-ask-ink",
   };

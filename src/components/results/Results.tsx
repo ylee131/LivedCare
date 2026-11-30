@@ -11,6 +11,7 @@ import { Progress } from "../ui/Progress";
 import { STATUS_META } from "../ui/StatusPill";
 import { FeasibilityMap } from "./FeasibilityMap";
 import { HowWeChecked } from "./HowWeChecked";
+import { JOURNEY_ICONS, JourneyBar, JourneyRail, scrollBehavior, type JourneyItem } from "./JourneyNav";
 import { MakeItWork } from "./MakeItWork";
 import { NextSteps } from "./NextSteps";
 import { QuestionTray } from "./QuestionTray";
@@ -31,7 +32,7 @@ const COUNT_LABEL: Record<StepStatus, { one: string; many: string }> = {
 };
 
 function scrollToId(id: string) {
-  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: "start" }));
 }
 
 export function Results({
@@ -134,63 +135,81 @@ export function Results({
   const needsTalk = counts.discuss + counts.more_info;
   const noBarriers = result.issues.length === 0 && needsTalk === 0;
 
+  // The patient journey through the detailed results (desktop rail + mobile bar).
+  const journey: JourneyItem[] = [
+    { id: "map", label: "How my plan fits", short: "Plan fit", icon: JOURNEY_ICONS.Route },
+    ...(explorable.length > 0
+      ? [{ id: "workable", label: "What could help", short: "What could help", icon: JOURNEY_ICONS.Wand2 }]
+      : []),
+    { id: "ask", label: "What to ask", short: "What to ask", icon: JOURNEY_ICONS.MessagesSquare },
+    { id: "get-help", label: "Where to get help", short: "Get help", icon: JOURNEY_ICONS.MapPin, action: true },
+    { id: "summary", label: "My summary", short: "Summary", icon: JOURNEY_ICONS.NotebookPen },
+  ];
+
   return (
     <>
       <div className="animate-fade-up">
         <div className="print:hidden">
           <Progress step={3} label="Your Care Plan Check" />
 
-          {/* Hero: plan at a glance + what this is for */}
+          {/* Hero: the answer first — plan at a glance + what this is for */}
           <header
             id={heroId}
-            className="relative overflow-hidden rounded-4xl bg-gradient-to-br from-brand-50 via-surface to-talk-bg/60 p-5 shadow-card ring-1 ring-brand-100 sm:p-7"
+            className="relative overflow-hidden rounded-4xl bg-gradient-to-br from-brand-50/80 via-surface to-surface p-5 shadow-card ring-1 ring-line sm:p-7"
           >
-            <h1 id={`${id}-h`} tabIndex={-1} className="text-3xl font-extrabold tracking-tight outline-none sm:text-4xl">
-              Your Care Plan Check
-            </h1>
-            <p className="mt-2 text-lg leading-relaxed text-ink-soft">
-              {noBarriers ? (
-                "From what you shared, nothing stood out as hard right now."
-              ) : (
-                <>
-                  <strong className="text-ink">
-                    {needsTalk} of {result.steps.length} steps
-                  </strong>{" "}
-                  may be worth talking about with your care team.
-                </>
-              )}
-            </p>
-
-            <PlanGlance steps={result.steps} />
-
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm font-semibold">
-              {(["discuss", "more_info", "workable"] as const)
-                .filter((k) => counts[k] > 0)
-                .map((k) => (
-                  <span key={k} className={`inline-flex items-center gap-1.5 ${STATUS_META[k].ink}`}>
-                    <span className={`h-2.5 w-2.5 rounded-full ${STATUS_META[k].dot}`} aria-hidden="true" />
-                    {counts[k]} {counts[k] === 1 ? COUNT_LABEL[k].one : COUNT_LABEL[k].many}
-                  </span>
-                ))}
-            </div>
-
-            {/* Purpose: bring this back to a person */}
-            <div className="mt-5 flex gap-3 rounded-2xl bg-surface/90 p-4 ring-1 ring-line">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                <MessagesSquare className="h-5 w-5" aria-hidden="true" />
-              </span>
+            <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-10">
               <div>
-                <p className="font-bold leading-snug">This is a conversation guide, not a new care plan.</p>
-                <p className="mt-1 text-[0.95rem] leading-relaxed text-ink-soft">
-                  LivedCare organized what you shared to help you prepare for a conversation with your healthcare
-                  team. Your care team can help you decide how to address these concerns without compromising your
-                  medical care.
+                <h1 id={`${id}-h`} tabIndex={-1} className="text-3xl font-extrabold tracking-tight outline-none sm:text-4xl">
+                  Your Care Plan Check
+                </h1>
+                <p className="mt-2 text-lg leading-relaxed text-ink-soft">
+                  {noBarriers ? (
+                    "Based on what you shared, we didn't identify a barrier to discuss right now."
+                  ) : (
+                    <>
+                      Based on what you shared,{" "}
+                      <strong className="text-ink">
+                        {needsTalk} of {result.steps.length} steps
+                      </strong>{" "}
+                      may be worth talking about with your care team.
+                    </>
+                  )}
                 </p>
+
+                <PlanGlance steps={result.steps} />
+
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-sm font-semibold">
+                  {(["discuss", "more_info", "workable"] as const)
+                    .filter((k) => counts[k] > 0)
+                    .map((k) => (
+                      <span key={k} className={`inline-flex items-center gap-1.5 ${STATUS_META[k].ink}`}>
+                        <span className={`h-2.5 w-2.5 rounded-full ${STATUS_META[k].dot}`} aria-hidden="true" />
+                        {counts[k]} {counts[k] === 1 ? COUNT_LABEL[k].one : COUNT_LABEL[k].many}
+                      </span>
+                    ))}
+                </div>
+              </div>
+
+              {/* Purpose: bring this back to a person */}
+              <div className="mt-5 self-start rounded-2xl bg-surface/90 p-4 ring-1 ring-line lg:mt-1">
+                <div className="flex gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+                    <MessagesSquare className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="font-bold leading-snug">This is a conversation guide, not a new care plan.</p>
+                    <p className="mt-1 text-[0.95rem] leading-relaxed text-ink-soft">
+                      LivedCare organized what you shared to help you prepare for a conversation with your healthcare
+                      team. Your care team can help you discuss ways to address these concerns while keeping your
+                      medical needs in mind.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
 
             {noBarriers && (
-              <p className="mt-3 rounded-2xl bg-ok-bg/80 p-4 leading-relaxed text-ok-ink ring-1 ring-ok-line">
+              <p className="mt-4 rounded-2xl bg-ok-bg/80 p-4 leading-relaxed text-ok-ink ring-1 ring-ok-line">
                 You didn&apos;t mention anything that feels hard, so we didn&apos;t add any concerns. If something
                 changes, you can always bring it up with your care team.
               </p>
@@ -209,66 +228,83 @@ export function Results({
               </details>
             )}
           </header>
-
-          <div className="mt-12 space-y-14">
-            <FeasibilityMap
-              steps={result.steps}
-              issues={result.issues}
-              interactions={result.interactions}
-              missing={result.missingInformation}
-              explored={explored}
-              onExplore={exploreFromMap}
-              onFindSupport={findSupport}
-            />
-            {!noBarriers && (
-              <NextSteps
-                questionCount={included.length}
-                roleCount={result.personnel.length}
-                onAsk={() => scrollToId("ask")}
-                onPeople={() => scrollToId("help")}
-                onSupport={() => findSupport(null)}
-              />
-            )}
-            {explorable.length > 0 && (
-              <MakeItWork
-                issues={explorable}
-                steps={result.steps}
-                selected={support}
-                onToggle={toggleSupport}
-                notSureKey={NOT_SURE}
-                addedQuestions={supportQuestions}
-                activeId={activeIdea}
-                onActivate={setActiveIdea}
-              />
-            )}
-            <QuestionsSection
-              first={first}
-              more={more}
-              isIncluded={isIncluded}
-              onToggle={toggleQuestion}
-              noBarriers={noBarriers}
-            />
-            {result.personnel.length > 0 && <WhoCanHelp personnel={result.personnel} />}
-            <ResourcesSection
-              categories={result.resourceCategories as CategoryId[]}
-              result={resources}
-              onResult={setResources}
-              focus={supportFocus}
-            />
-          </div>
         </div>
 
-        <SummarySheet
-          result={result}
-          questions={included}
-          note={note}
-          onNote={setNote}
-          resources={resources?.resources ?? []}
-          onStartOver={onStartOver}
-          input={input}
-        />
+        {/* Detailed exploration: journey rail (desktop) | content */}
+        <div className="mt-10 lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-12 print:mt-0 print:block">
+          <div className="print:hidden">
+            <JourneyRail items={journey} />
+          </div>
 
-        <HowWeChecked result={result} />
+          <div className="min-w-0">
+            {/* Direct child of the content column so it stays stuck through the summary. */}
+            <div className="sticky top-0 z-30 print:hidden lg:hidden">
+              <JourneyBar items={journey} />
+            </div>
+            <div className="print:hidden">
+              <div className="space-y-14">
+                <FeasibilityMap
+                  steps={result.steps}
+                  issues={result.issues}
+                  interactions={result.interactions}
+                  missing={result.missingInformation}
+                  explored={explored}
+                  onExplore={exploreFromMap}
+                  onFindSupport={findSupport}
+                />
+                {!noBarriers && (
+                  <NextSteps
+                    questionCount={included.length}
+                    roleCount={result.personnel.length}
+                    onAsk={() => scrollToId("ask")}
+                    onPeople={() => scrollToId(result.personnel.length ? "help" : "get-help")}
+                    onSupport={() => findSupport(null)}
+                  />
+                )}
+                {explorable.length > 0 && (
+                  <MakeItWork
+                    issues={explorable}
+                    steps={result.steps}
+                    selected={support}
+                    onToggle={toggleSupport}
+                    notSureKey={NOT_SURE}
+                    addedQuestions={supportQuestions}
+                    activeId={activeIdea}
+                    onActivate={setActiveIdea}
+                  />
+                )}
+                <QuestionsSection
+                  first={first}
+                  more={more}
+                  isIncluded={isIncluded}
+                  onToggle={toggleQuestion}
+                  noBarriers={noBarriers}
+                />
+                <div id="get-help" className="scroll-mt-24 space-y-12 lg:scroll-mt-8">
+                  {result.personnel.length > 0 && <WhoCanHelp personnel={result.personnel} issues={result.issues} />}
+                  <ResourcesSection
+                    categories={result.resourceCategories as CategoryId[]}
+                    result={resources}
+                    onResult={setResources}
+                    focus={supportFocus}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <SummarySheet
+              result={result}
+              questions={included}
+              note={note}
+              onNote={setNote}
+              resources={resources?.resources ?? []}
+              onStartOver={onStartOver}
+              input={input}
+            />
+
+            <HowWeChecked result={result} />
+          </div>
+        </div>
       </div>
       {/* Outside the animated wrapper: a transformed ancestor would break position: fixed. */}
       <QuestionTray count={included.length} heroId={heroId} />
@@ -289,7 +325,7 @@ export function Results({
 function PlanGlance({ steps }: { steps: AnalysisResult["steps"] }) {
   const DOT: Record<StepStatus, string> = {
     workable: "bg-ok-bg text-ok-ink ring-ok-dot/50",
-    discuss: "bg-talk-dot text-white ring-talk-dot/30",
+    discuss: "bg-discuss-dot text-white ring-discuss-dot/30",
     more_info: "bg-ask-bg text-ask-ink ring-ask-dot/60",
   };
   return (

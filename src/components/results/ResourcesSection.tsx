@@ -8,6 +8,7 @@ import { FALLBACK_211 } from "@/lib/resources/fallback";
 import type { Resource, ResourceSearchResult } from "@/lib/resources/types";
 import { Button } from "../ui/Button";
 import { CATEGORY_ICON } from "./icons";
+import { scrollBehavior } from "./JourneyNav";
 
 /** A request to bring "Find support near me" into view, optionally for one concern. */
 export interface SupportFocus {
@@ -45,7 +46,7 @@ export function ResourcesSection({
   useEffect(() => {
     if (!focus) return;
     const group = result && focus.category ? document.getElementById(`support-${focus.category}`) : null;
-    (group ?? document.getElementById("resources"))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    (group ?? document.getElementById("resources"))?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
     if (!result) {
       const t = setTimeout(() => zipRef.current?.focus({ preventScroll: true }), 450);
       return () => clearTimeout(t);
@@ -80,11 +81,13 @@ export function ResourcesSection({
     <section
       id="resources"
       aria-labelledby="resources-title"
-      className="-mx-5 scroll-mt-4 bg-gradient-to-b from-talk-bg/70 via-talk-bg/30 to-canvas px-5 py-8 sm:mx-0 sm:rounded-4xl sm:p-8 sm:ring-1 sm:ring-talk-line"
+      className="relative -mx-5 scroll-mt-14 overflow-hidden border-y border-line bg-surface px-5 py-8 sm:mx-0 sm:rounded-4xl sm:border-0 sm:p-8 sm:shadow-card sm:ring-1 sm:ring-line lg:scroll-mt-4"
     >
-      <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-sm font-bold text-talk-ink ring-1 ring-talk-line">
+      {/* A thin amber edge marks this as the "take action / find support" part of the journey. */}
+      <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-talk-dot/70 via-talk-dot/40 to-transparent" aria-hidden="true" />
+      <p className="inline-flex items-center gap-1.5 rounded-full bg-talk-bg px-3 py-1 text-sm font-bold text-talk-ink ring-1 ring-talk-line">
         <MapPin className="h-4 w-4" aria-hidden="true" />
-        Support near you
+        Where to get help
       </p>
       <h2 id="resources-title" className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
         Find support near me
@@ -210,7 +213,7 @@ function GroupedResults({
       {shown.map((g) => {
         const Icon = CATEGORY_ICON[g.category];
         return (
-          <div key={g.category} id={`support-${g.category}`} className="scroll-mt-6">
+          <div key={g.category} id={`support-${g.category}`} className="scroll-mt-24 lg:scroll-mt-8">
             <div className={`flex items-center gap-3 rounded-2xl ${highlighted === g.category ? "bg-surface/70 p-2 ring-2 ring-talk-dot/50" : ""}`}>
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface text-talk-ink ring-1 ring-talk-line">
                 <Icon className="h-5 w-5" aria-hidden="true" />

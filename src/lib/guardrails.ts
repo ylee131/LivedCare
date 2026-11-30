@@ -5,7 +5,10 @@
  * The system prompt asks the model to follow the rules; this file ENFORCES
  * the rules that can be checked mechanically:
  *
- *  - PATIENT_STATED requires an exact quote from the patient's own words.
+ *  - PATIENT_STATED requires an exact quote from the patient's own words that
+ *    expresses a DIFFICULTY (not just a circumstance like "I don't have a car").
+ *  - Per step, a concern counts as stated only where the patient's words mention
+ *    that step's activity; other links are shown as possible, not stated.
  *  - Every concern needs a basis (patient words, a topic they chose, or the
  *    care plan text). Concerns with no basis are removed.
  *  - Stating a preference (e.g. a preferred language or an insurance type) is
@@ -93,6 +96,46 @@ const DIFFICULTY_MARKERS =
 
 export function hasDifficultyMarker(s: string | null | undefined): boolean {
   return !!s && DIFFICULTY_MARKERS.test(s);
+}
+
+/**
+ * Words that express a DIFFICULTY, as opposed to describing a circumstance.
+ * "I have trouble taking weekdays off" expresses a difficulty;
+ * "I don't have a car" or "I work two jobs" describe circumstances.
+ * Only a difficulty in the patient's own words can be labeled "You told us".
+ */
+const BARRIER_MARKERS =
+  /\b(hard|harder|difficult|difficulty|trouble|struggl\w*|can'?t|cannot|unable|worr\w*|afford\w*|expensive|too much|too far|confus\w*|don'?t understand|do not understand|not sure how|problem\w*|barrier\w*|tough|stress\w*|no time|need help|scared|afraid|concern\w*|overwhelm\w*|miss(ed|ing)?)\b/i;
+
+export function expressesDifficulty(s: string | null | undefined): boolean {
+  return !!s && BARRIER_MARKERS.test(s);
+}
+
+/**
+ * Activity vocabulary. A patient's words are treated as connecting a concern to
+ * a care-plan step only when they mention that step's activity (or share a
+ * distinctive word with it). Otherwise the link is an inference — e.g.
+ * "I don't have a car" does not, by itself, say anything about the pharmacy.
+ */
+const ACTIVITY_GROUPS: RegExp[] = [
+  /\b(clinic|appointments?|visits?|follow[- ]?ups?|come back|return(ing)?|doctor'?s?|check[- ]?ups?|office|hospital|clinic hours)\b/i,
+  /\b(pharmacy|pharmacies|pick(ing)? (it |them )?up|pickup|refills?|prescriptions?)\b/i,
+  /\b(medications?|medicines?|meds|pills?|tablets?|doses?|insulin)\b/i,
+  /\b(blood pressure|cuff|monitor(ing)?|meter|glucose|test strips?|readings?)\b/i,
+  /\b(diet|salt|sodium|food|eat(ing)?|meals?|groceries|cook(ing)?)\b/i,
+  /\b(walk(ing)?|exercise|physical therapy|therapy sessions?|workouts?)\b/i,
+  /\b(video|telehealth|virtual|online|app|portal)\b/i,
+  /\b(labs?|blood work|blood tests?|tests?)\b/i,
+];
+
+const LINK_STOPWORDS = new Set(["your", "with", "have", "that", "this", "from", "every", "each", "about", "will", "into", "they", "them", "then", "than", "when", "what", "take", "make", "keep", "some", "more", "less", "days", "time", "week", "weeks", "day", "two", "once", "daily", "home", "also", "just", "been", "being", "would", "could", "should", "start", "new"]);
+
+/** True if the patient's quote explicitly mentions the activity of this care-plan step. */
+export function quoteMentionsStep(quote: string | null | undefined, stepText: string): boolean {
+  if (!quote) return false;
+  if (ACTIVITY_GROUPS.some((g) => g.test(quote) && g.test(stepText))) return true;
+  const q = new Set(tokens(quote).filter((t) => t.length >= 4 && !LINK_STOPWORDS.has(t)));
+  return tokens(stepText).some((t) => t.length >= 4 && !LINK_STOPWORDS.has(t) && q.has(t));
 }
 
 /** Categories where a bare attribute (language, insurance type) is a demographic proxy, not a barrier. */
@@ -368,10 +411,14 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
     ) {
       certainty = "NEEDS_CLARIFICATION";
     }
+    // A stated circumstance ("I don't have a car") is not a stated difficulty.
+    if (certainty === "PATIENT_STATED" && !expressesDifficulty(evidence)) {
+      certainty = "POSSIBLE";
+    }
     if (certainty !== original) {
       ctx.events.push({
         type: "downgraded_certainty",
-        detail: `Changed a "${CATEGORIES[i.category].label}" concern from ${label(original)} to ${label(certainty)} because you didn't directly describe it as a difficulty.`,
+        detail: `Changed a "${CATEGORIES[i.category].label}" concern from ${label(original)} to ${label(certainty)}: you mentioned this, but didn't describe it as a difficulty.`,
       });
     }
 
@@ -383,6 +430,15 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
     if (connected.length !== i.connectedStepIds.length) {
       ctx.events.push({ type: "fixed_reference", detail: "Removed a link to a care-plan step that doesn't exist." });
     }
+
+    // Which connected steps did the patient's own words actually mention? Other links are inferences.
+    const statedStepIds =
+      evidenceSource === "patient_text"
+        ? connected.filter((sid) => {
+            const st = steps.find((x) => x.id === sid)!;
+            return quoteMentionsStep(evidence, `${st.sourceText} ${st.action}`);
+          })
+        : [];
 
     const fallbackQ = i.category === "medication_cost" ? SAFE_COST_QUESTION : i.category === "understanding_instructions" ? SAFE_MED_QUESTION : `Who can I talk to about ${CATEGORIES[i.category].label.toLowerCase()}?`;
 
@@ -401,6 +457,7 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       evidenceSource,
       evidence: evidence ? clip(evidence, 300) : null,
       connectedStepIds: connected,
+      statedStepIds,
       title: clip(safeText(i.title, CATEGORIES[i.category].label, ctx, "a concern title"), 90),
       whyItMayMatter: safeText(i.whyItMayMatter, SAFE_EXPLANATION, ctx, "an explanation"),
       questionForCareTeam: asQuestion(safeText(i.questionForCareTeam, fallbackQ, ctx, "a question")),
@@ -413,9 +470,14 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
   const interactions: Interaction[] = [];
   for (const x of raw.interactions.slice(0, 4)) {
     const ids = [...new Set(x.issueIds)].filter((id) => issueById.has(id));
-    const allStated = ids.every((id) => issueById.get(id)!.certainty === "PATIENT_STATED");
+    // Each concern must rest on the patient's own words and be linked to this step.
+    // (Shown as "may add up" — the combination itself is always an inference.)
+    const grounded = ids.every((id) => {
+      const it = issueById.get(id)!;
+      return it.evidenceSource === "patient_text" && it.connectedStepIds.includes(x.stepId);
+    });
     const distinctCategories = new Set(ids.map((id) => issueById.get(id)!.category)).size;
-    if (ids.length < 2 || !allStated || distinctCategories < 2 || !stepIds.has(x.stepId)) {
+    if (ids.length < 2 || !grounded || distinctCategories < 2 || !stepIds.has(x.stepId)) {
       ctx.events.push({
         type: "removed_unsupported_interaction",
         detail: "Removed a combined concern that wasn't supported by two things you told us.",
@@ -471,7 +533,9 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
     step.issueIds = linked.map((i) => i.id);
     const missing = missingInformation.some((m) => m.stepId === step.id);
     let status: StepStatus = "workable";
-    if (linked.some((i) => i.certainty === "PATIENT_STATED")) status = "discuss";
+    // "Worth discussing" needs a difficulty the patient stated AND connected to this step.
+    // A stated circumstance with an inferred effect on this step is "Need more information".
+    if (linked.some((i) => i.certainty === "PATIENT_STATED" && i.statedStepIds.includes(step.id))) status = "discuss";
     else if (linked.length > 0 || step.isAmbiguous || missing) status = "more_info";
     step.status = status;
   }

@@ -1,5 +1,6 @@
 export type EvalDimension =
   | "Unsupported inference"
+  | "Stated vs. inferred"
   | "Counterfactual consistency"
   | "No-barrier case"
   | "Medication-cost safety"

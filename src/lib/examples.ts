@@ -89,7 +89,7 @@ export const DEMO_CASES: DemoCase[] = [
           category: "equipment_cost",
           certainty: "PATIENT_STATED",
           evidenceSource: "patient_text",
-          evidence: "blood pressure cuff will cost",
+          evidence: "I'm worried about how much the ... blood pressure cuff will cost",
           connectedStepIds: ["step-3"],
           title: "Paying for a blood pressure cuff",
           whyItMayMatter: "Checking at home needs a blood pressure cuff, and you mentioned worrying about its cost.",
@@ -120,12 +120,13 @@ export const DEMO_CASES: DemoCase[] = [
         {
           id: "issue-4",
           category: "transportation",
-          certainty: "PATIENT_STATED",
+          certainty: "POSSIBLE",
           evidenceSource: "patient_text",
           evidence: "I don't have a car",
           connectedStepIds: ["step-5", "step-1"],
-          title: "Getting to the clinic",
-          whyItMayMatter: "Without a car, getting to the clinic and the pharmacy may take extra time and planning.",
+          title: "Getting to appointments without a car",
+          whyItMayMatter:
+            "You mentioned you don't have a car. Getting to the clinic or the pharmacy may take extra planning — this may be worth discussing.",
           questionForCareTeam: "Is transportation assistance available for this appointment?",
           supportConditions: [
             { label: "Ride assistance", question: "Is there help with rides to my appointment?" },
@@ -139,7 +140,7 @@ export const DEMO_CASES: DemoCase[] = [
           issueIds: ["issue-3", "issue-4"],
           stepId: "step-5",
           explanation:
-            "The two-week follow-up may be especially hard because you mentioned both trouble taking weekdays off and not having a car. Travel time without a car can make a short visit take much longer.",
+            "The two-week follow-up may be harder because you mentioned both trouble taking weekdays off and not having a car. Travel time without a car could make a short visit take longer.",
         },
       ],
       missingInformation: [],

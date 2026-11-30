@@ -18,7 +18,11 @@ export function HowWeChecked({ result }: { result: AnalysisResult }) {
           designed to keep the analysis grounded in your own words and your original care plan. They check that:
         </p>
         <ul className="list-disc space-y-1 pl-5">
-          <li>anything marked “You told us” matches your own words;</li>
+          <li>
+            anything marked “You told us” matches your own words — and only where you described a difficulty, not
+            just a fact about your life;
+          </li>
+          <li>connections we inferred are shown as “worth asking about”, not as something you said;</li>
           <li>nothing is assumed from who you are;</li>
           <li>nothing suggests changing your medicine or treatment;</li>
           <li>care-plan steps match what you entered, without new doses or timing;</li>

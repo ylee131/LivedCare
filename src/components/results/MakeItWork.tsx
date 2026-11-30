@@ -58,7 +58,7 @@ export function MakeItWork({
     <section
       id="workable"
       aria-labelledby="workable-title"
-      className="-mx-5 scroll-mt-4 bg-gradient-to-b from-brand-50 via-brand-50/60 to-canvas px-5 py-8 sm:mx-0 sm:rounded-4xl sm:p-8 sm:ring-1 sm:ring-brand-100"
+      className="-mx-5 scroll-mt-14 border-y border-line bg-sunken/60 px-5 py-8 sm:mx-0 sm:rounded-4xl sm:border-0 sm:bg-gradient-to-b sm:from-brand-50/50 sm:to-sunken/40 sm:p-8 sm:ring-1 sm:ring-line lg:scroll-mt-4"
     >
       <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-sm font-bold text-brand-700 ring-1 ring-brand-100">
         <Wand2 className="h-4 w-4" aria-hidden="true" />
@@ -144,14 +144,21 @@ export function MakeItWork({
         className="mt-4 animate-fade-up rounded-4xl bg-surface p-5 shadow-lift ring-1 ring-line sm:p-6"
       >
         <div className="flex items-start gap-3.5">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-talk-bg text-talk-ink ring-1 ring-talk-line">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
             <Icon className="h-6 w-6" aria-hidden="true" />
           </span>
           <div className="min-w-0">
             {step && <p className="text-sm font-semibold text-ink-faint">{step.action}</p>}
-            <p className="mt-0.5 text-lg font-bold leading-snug">
-              {issue.evidenceSource === "patient_text" && issue.evidence ? `“${issue.evidence}”` : issue.title}
-            </p>
+            {issue.evidenceSource === "patient_text" && issue.evidence ? (
+              <>
+                <p className="mt-1 text-xs font-bold uppercase tracking-wide text-ink-faint">
+                  {issue.certainty === "PATIENT_STATED" ? "You told us" : "You mentioned"}
+                </p>
+                <p className="mt-0.5 text-lg font-bold leading-snug">“{issue.evidence}”</p>
+              </>
+            ) : (
+              <p className="mt-0.5 text-lg font-bold leading-snug">{issue.title}</p>
+            )}
           </div>
         </div>
 

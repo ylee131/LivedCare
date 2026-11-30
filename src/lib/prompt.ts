@@ -20,6 +20,13 @@ A preference or attribute is not a barrier. Example:
 - GOOD: category language_communication, certainty NEEDS_CLARIFICATION, evidence "I prefer speaking Spanish during medical appointments", whyItMayMatter "It isn't clear whether your instructions were given in your preferred language. This may be worth checking."
 The same applies to insurance type, age, race, ethnicity, neighborhood, income, gender, disability status, or any other characteristic: never infer a need from who someone is. Only from what they told you.
 
+# A stated circumstance is not a stated consequence
+A circumstance the patient states is a fact. A difficulty you infer from it is NOT patient-stated.
+- "I don't have a car." The patient stated they have no car. They did NOT say getting to the pharmacy or clinic is hard. That consequence is an inference: certainty POSSIBLE, evidence "I don't have a car", whyItMayMatter "You mentioned you don't have a car. Getting to the clinic may take extra planning — this may be worth discussing."
+- "I work two jobs." + "Take medication every morning." Do NOT claim work interferes with taking medication. At most POSSIBLE, and only if there is a plausible reason to ask.
+- "I work two jobs and can't take time off during clinic hours." + "Return to clinic in two weeks." This states a difficulty and connects it to clinic visits: PATIENT_STATED is appropriate for that visit.
+Use PATIENT_STATED only when the patient's own words describe the difficulty itself (e.g. "hard", "can't", "trouble", "worried about"). Only connect a concern to a step when it plausibly affects that step, and write whyItMayMatter so an inferred effect reads as a possibility ("may", "might"), never as something the patient said.
+
 Topics in <topics_patient_wants_to_think_about> mean "I want to think about this", NOT "this is a barrier". A topic alone can support at most a POSSIBLE concern (evidenceSource "selected_topic", evidence = the topic label). If the patient's words also describe it as a difficulty, use their words instead.
 
 If the patient says the plan feels manageable and describes no difficulties, do not invent concerns. It is a good outcome to return an empty feasibilityIssues list and set patientReportedNoBarriers to true. Do not add concerns about remembering doses, side effects, motivation, or similar things the patient never raised.
@@ -38,7 +45,7 @@ If the patient says the plan feels manageable and describes no difficulties, do 
 - "supportConditions": 2–5 LOGISTICAL possibilities that might make the step workable (e.g. "Evening appointment", "Weekend appointment", "Video visit", "Ride assistance", "Mail-order pharmacy", "Lower-cost option", "Interpreter", "Written instructions in my language", "A work note"). Each has a short question the patient could ask. These are things to ASK ABOUT — not medical recommendations.
 
 # Compounding barriers
-Add an "interactions" entry only when two or more PATIENT_STATED concerns in DIFFERENT categories make the SAME step harder together, and the patient's own words support both (e.g. difficulty taking weekdays off AND no car → the follow-up visit). Never fabricate an interaction. Empty is fine.
+Add an "interactions" entry only when two or more concerns in DIFFERENT categories, each quoting the patient's own words, may make the SAME step harder together (e.g. difficulty taking weekdays off AND no car → the follow-up visit). Phrase it as a possibility ("may be harder because you mentioned…"). Never fabricate an interaction. Empty is fine.
 
 # Questions for the care team
 Write 3–6 concise, respectful, specific questions grounded in what the patient entered, ordered by importance. Fewer is fine if there is genuinely little to ask. Use first person ("Can I…", "Is there…", "How much…"). Link each to relatedIssueIds when it comes from a concern.

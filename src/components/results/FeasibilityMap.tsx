@@ -1,62 +1,99 @@
 "use client";
 
-import { ArrowRight, Check, ChevronDown, CircleHelp, MapPin, Quote, Zap } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, CircleHelp, Layers, MapPin, Quote, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { CATEGORIES, SUPPORT_TOPICS, type CategoryId } from "@/lib/categories";
 import { hasLocalSupport } from "@/lib/resources/coverage";
 import type { CarePlanStep, FeasibilityIssue, Interaction, MissingInfo, StepStatus } from "@/lib/schema";
-import { CERTAINTY_META, CertaintyTag, STATUS_META } from "../ui/StatusPill";
+import { STATUS_META } from "../ui/StatusPill";
 import { CATEGORY_ICON } from "./icons";
 
 /* ------------------------------------------------------------------ */
-/* Small shared visual pieces                                          */
+/* How a concern relates to ONE step                                   */
 /* ------------------------------------------------------------------ */
+
+/**
+ * The certainty a patient sees for a concern on a specific step.
+ *  - stated:   the patient described the difficulty AND their words mention this step's activity.
+ *  - inferred: the patient described a difficulty, but its effect on this step is our inference.
+ *  - possible: the patient mentioned a circumstance (or chose a topic) without calling it a difficulty.
+ *  - unclear:  not enough information.
+ */
+type LinkKind = "stated" | "inferred" | "possible" | "unclear";
+
+function linkKind(issue: FeasibilityIssue, stepId: string | null): LinkKind {
+  if (issue.certainty === "PATIENT_STATED") {
+    return stepId === null || issue.statedStepIds.includes(stepId) ? "stated" : "inferred";
+  }
+  return issue.certainty === "POSSIBLE" ? "possible" : "unclear";
+}
+
+const LINK_LABEL: Record<LinkKind, string> = {
+  stated: "You told us",
+  inferred: "May affect this step",
+  possible: "Worth asking about",
+  unclear: "Needs clarification",
+};
 
 const NODE: Record<StepStatus, string> = {
   workable: "bg-ok-bg text-ok-ink ring-ok-line",
-  discuss: "bg-talk-bg text-talk-ink ring-talk-line",
+  discuss: "bg-discuss-bg text-discuss-ink ring-discuss-line",
   more_info: "bg-ask-bg text-ask-ink ring-ask-line",
 };
 
-/** A concern as a compact chip. Solid = the patient told us. Dashed = worth asking / not sure yet. */
-export function ConcernChip({ issue }: { issue: FeasibilityIssue }) {
+/** A concern as a compact chip. Solid = you told us (for this step). Dashed = something we noticed / worth asking. */
+function ConcernChip({ issue, kind }: { issue: FeasibilityIssue; kind: LinkKind }) {
   const Icon = CATEGORY_ICON[issue.category];
-  const stated = issue.certainty === "PATIENT_STATED";
+  const solid = kind === "stated";
   return (
     <span
       className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${
-        stated
-          ? "bg-talk-bg text-talk-ink ring-1 ring-talk-line"
+        solid
+          ? "bg-discuss-bg text-discuss-ink ring-1 ring-discuss-line"
           : "border-[1.5px] border-dashed border-ask-dot/60 bg-surface text-ask-ink"
       }`}
     >
       <Icon className="h-4 w-4" aria-hidden="true" />
       {CATEGORIES[issue.category].short}
-      {!stated && <CircleHelp className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
-      <span className="sr-only">({CERTAINTY_META[issue.certainty].label})</span>
+      {!solid && <CircleHelp className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
+      <span className="sr-only">({LINK_LABEL[kind]})</span>
     </span>
   );
 }
 
-export function MapLegend({ statuses, stated, unsure }: { statuses: StepStatus[]; stated: boolean; unsure: boolean }) {
+function LinkTag({ kind }: { kind: LinkKind }) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-bold uppercase tracking-wide ${
+        kind === "stated" ? "bg-discuss-bg text-discuss-ink" : kind === "possible" ? "bg-sunken text-ink-soft" : "bg-ask-bg text-ask-ink"
+      }`}
+    >
+      {LINK_LABEL[kind]}
+    </span>
+  );
+}
+
+export function MapLegend({ statuses, solid, dashed }: { statuses: StepStatus[]; solid: boolean; dashed: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold text-ink-soft">
-      {(["discuss", "more_info", "workable"] as const).filter((k) => statuses.includes(k)).map((k) => (
-        <span key={k} className="inline-flex items-center gap-1.5">
-          <span className={`h-2.5 w-2.5 rounded-full ${STATUS_META[k].dot}`} aria-hidden="true" />
-          {STATUS_META[k].label}
-        </span>
-      ))}
-      {stated && (
+      {(["discuss", "more_info", "workable"] as const)
+        .filter((k) => statuses.includes(k))
+        .map((k) => (
+          <span key={k} className="inline-flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded-full ${STATUS_META[k].dot}`} aria-hidden="true" />
+            {STATUS_META[k].label}
+          </span>
+        ))}
+      {solid && (
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-5 rounded-full bg-talk-bg ring-1 ring-talk-line" aria-hidden="true" />
+          <span className="inline-block h-3 w-5 rounded-full bg-discuss-bg ring-1 ring-discuss-line" aria-hidden="true" />
           You told us
         </span>
       )}
-      {unsure && (
+      {dashed && (
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-3 w-5 rounded-full border-[1.5px] border-dashed border-ask-dot/60" aria-hidden="true" />
-          Worth asking
+          We noticed — worth asking
         </span>
       )}
     </div>
@@ -94,23 +131,35 @@ export function FeasibilityMap({
   /** Issue ids the patient has already picked options for. */
   explored: Set<string>;
   onExplore: (issueId: string) => void;
-  /** Jump to "Find support near me" for a concern category (only offered when listings exist). */
+  /** Jump to "Where to get help" for a concern category (only offered when listings exist). */
   onFindSupport: (category: CategoryId | null) => void;
 }) {
   const byId = new Map(issues.map((i) => [i.id, i]));
   const unlinked = issues.filter((i) => i.connectedStepIds.length === 0);
   const general = missing.filter((m) => !m.stepId);
+  const kinds = [
+    ...steps.flatMap((s) =>
+      s.issueIds
+        .map((id) => byId.get(id))
+        .filter((i): i is FeasibilityIssue => !!i)
+        .map((i) => linkKind(i, s.id)),
+    ),
+    ...unlinked.map((i) => linkKind(i, null)),
+  ];
 
   return (
-    <section id="map" aria-labelledby="map-title" className="scroll-mt-6">
+    <section id="map" aria-labelledby="map-title" className="scroll-mt-24 lg:scroll-mt-8">
       <h2 id="map-title" className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">
         How your plan fits your life
       </h2>
+      <p className="mt-1.5 text-[1.02rem] leading-relaxed text-ink-soft">
+        Based on what you shared, here&apos;s what may be worth discussing.
+      </p>
       <div className="mt-3">
         <MapLegend
           statuses={[...new Set(steps.map((s) => s.status))]}
-          stated={issues.some((i) => i.certainty === "PATIENT_STATED")}
-          unsure={issues.some((i) => i.certainty !== "PATIENT_STATED")}
+          solid={kinds.includes("stated")}
+          dashed={kinds.some((k) => k !== "stated")}
         />
       </div>
 
@@ -122,7 +171,7 @@ export function FeasibilityMap({
             index={i}
             last={i === steps.length - 1 && unlinked.length === 0}
             issues={s.issueIds.map((id) => byId.get(id)).filter((x): x is FeasibilityIssue => !!x)}
-            firstStepFor={(issueId) => primaryStepIndex(issueId, steps, byId)}
+            primaryFor={(issueId) => primaryStepIndex(issueId, steps, byId)}
             interactions={interactions.filter((x) => x.stepId === s.id)}
             issueById={byId}
             missing={missing.filter((m) => m.stepId === s.id)}
@@ -135,19 +184,19 @@ export function FeasibilityMap({
           <li className="relative grid grid-cols-[2.75rem_minmax(0,1fr)] gap-3 sm:grid-cols-[3.25rem_minmax(0,1fr)] sm:gap-4">
             <div className="flex justify-center">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sunken text-ink-soft ring-1 ring-line sm:h-12 sm:w-12">
-                <Zap className="h-5 w-5" aria-hidden="true" />
+                <Sparkles className="h-5 w-5" aria-hidden="true" />
               </span>
             </div>
             <div className="rounded-3xl bg-surface p-4 shadow-card ring-1 ring-line sm:p-5">
               <h3 className="text-lg font-bold">Also on your mind</h3>
               <div className="mt-3 flex flex-wrap gap-2">
                 {unlinked.map((issue) => (
-                  <ConcernChip key={issue.id} issue={issue} />
+                  <ConcernChip key={issue.id} issue={issue} kind={linkKind(issue, null)} />
                 ))}
               </div>
-              <div className="mt-3 space-y-3">
+              <div className="mt-3 space-y-4">
                 {unlinked.map((issue) => (
-                  <IssueDetail key={issue.id} issue={issue} onFindSupport={onFindSupport} />
+                  <IssueDetail key={issue.id} issue={issue} stepId={null} onFindSupport={onFindSupport} />
                 ))}
               </div>
             </div>
@@ -179,7 +228,7 @@ function StepNode({
   index,
   last,
   issues,
-  firstStepFor,
+  primaryFor,
   interactions,
   issueById,
   missing,
@@ -191,7 +240,7 @@ function StepNode({
   index: number;
   last: boolean;
   issues: FeasibilityIssue[];
-  firstStepFor: (issueId: string) => number;
+  primaryFor: (issueId: string) => number;
   interactions: Interaction[];
   issueById: Map<string, FeasibilityIssue>;
   missing: MissingInfo[];
@@ -203,11 +252,11 @@ function StepNode({
   const m = STATUS_META[step.status];
   const hasDetail = issues.length > 0 || step.isAmbiguous || missing.length > 0;
   // Offer "What would help?" only at a concern's primary step, to avoid repeating it.
-  const explorable = issues.find((i) => i.supportConditions.length > 0 && firstStepFor(i.id) === index);
+  const explorable = issues.find((i) => i.supportConditions.length > 0 && primaryFor(i.id) === index);
   const allExplored = !!explorable && explored.has(explorable.id);
   // Support links only at the concern's primary step AND only when the directory has listings for it (no dead ends).
   const supportCategories = [
-    ...new Set(issues.filter((i) => firstStepFor(i.id) === index && hasLocalSupport(i.category)).map((i) => i.category)),
+    ...new Set(issues.filter((i) => primaryFor(i.id) === index && hasLocalSupport(i.category)).map((i) => i.category)),
   ];
   const supportLabel =
     supportCategories.length === 1 ? (SUPPORT_TOPICS[supportCategories[0]]?.cta ?? "Find support near me") : "Find support near me";
@@ -216,7 +265,7 @@ function StepNode({
   return (
     <li
       id={`step-${step.id}`}
-      className="relative grid scroll-mt-6 grid-cols-[2.75rem_minmax(0,1fr)] gap-3 pb-5 sm:grid-cols-[3.25rem_minmax(0,1fr)] sm:gap-4"
+      className="relative grid scroll-mt-24 grid-cols-[2.75rem_minmax(0,1fr)] gap-3 pb-5 sm:grid-cols-[3.25rem_minmax(0,1fr)] sm:gap-4 lg:scroll-mt-8"
     >
       {/* Path rail + node */}
       <div className="relative flex justify-center">
@@ -239,7 +288,7 @@ function StepNode({
       <article
         aria-label={`Step ${index + 1}: ${step.action} ${m.label}.`}
         className={`rounded-3xl bg-surface p-4 shadow-card ring-1 transition sm:p-5 ${
-          step.status === "workable" ? "ring-line" : step.status === "discuss" ? "ring-talk-line" : "ring-ask-line"
+          step.status === "workable" ? "ring-line" : step.status === "discuss" ? "ring-discuss-line" : "ring-ask-line"
         }`}
       >
         <p className={`flex items-center gap-1.5 text-[0.8rem] font-bold uppercase tracking-wide ${m.ink}`}>
@@ -249,10 +298,10 @@ function StepNode({
         <h3 className="mt-1 text-lg font-bold leading-snug [overflow-wrap:anywhere] sm:text-xl">{step.action}</h3>
 
         {/* Chips */}
-        {(issues.length > 0 || step.isAmbiguous) && (
+        {(issues.length > 0 || step.isAmbiguous || missing.length > 0) && (
           <div className="mt-3 flex flex-wrap gap-2">
             {issues.map((issue) => (
-              <ConcernChip key={issue.id} issue={issue} />
+              <ConcernChip key={issue.id} issue={issue} kind={linkKind(issue, step.id)} />
             ))}
             {(step.isAmbiguous || missing.length > 0) && (
               <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-ask-bg px-3 text-sm font-semibold text-ask-ink">
@@ -264,22 +313,24 @@ function StepNode({
         )}
 
         {issues.length === 0 && !step.isAmbiguous && missing.length === 0 && (
-          <p className="mt-2 text-[0.95rem] text-ok-ink">Nothing you shared gets in the way here.</p>
+          <p className="mt-2 text-[0.95rem] text-ok-ink">
+            We didn&apos;t identify a barrier to this step based on what you shared.
+          </p>
         )}
 
-        {/* Things add up */}
+        {/* Things that may add up (always an inference) */}
         {interactions.map((x, n) => (
-          <div key={n} className="mt-3 rounded-2xl bg-gradient-to-r from-talk-bg to-talk-bg/40 p-3.5 ring-1 ring-talk-line">
-            <p className="flex items-center gap-1.5 text-sm font-bold text-talk-ink">
-              <Zap className="h-4 w-4" aria-hidden="true" />
+          <div key={n} className="mt-3 rounded-2xl bg-sunken/70 p-3.5 ring-1 ring-line">
+            <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
+              <Layers className="h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />
               {x.issueIds
                 .map((id) => issueById.get(id))
                 .filter((i): i is FeasibilityIssue => !!i)
                 .map((i) => CATEGORIES[i.category].short)
                 .join(" + ")}{" "}
-              add up here
+              may add up here
             </p>
-            <p className="mt-1.5 text-[0.95rem] leading-relaxed text-ink">{x.explanation}</p>
+            <p className="mt-1.5 text-[0.95rem] leading-relaxed text-ink-soft">{x.explanation}</p>
           </div>
         ))}
 
@@ -305,7 +356,7 @@ function StepNode({
               <button
                 type="button"
                 onClick={() => onFindSupport(supportCategories.length === 1 ? supportCategories[0] : null)}
-                className="order-last inline-flex min-h-11 w-full items-center gap-2 rounded-2xl bg-talk-bg px-3.5 py-2 text-left text-sm font-bold text-talk-ink ring-1 ring-talk-line transition hover:brightness-[0.97] active:scale-[0.99] sm:order-none sm:w-auto sm:rounded-full"
+                className="inline-flex min-h-11 w-full items-center gap-2 rounded-2xl bg-talk-bg px-3.5 py-2 text-left text-sm font-bold text-talk-ink ring-1 ring-talk-line transition hover:brightness-[0.97] active:scale-[0.99] sm:w-auto sm:rounded-full"
               >
                 <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="flex-1">{supportLabel}</span>
@@ -329,15 +380,22 @@ function StepNode({
 
         {/* Details */}
         {hasDetail && (
-          <div id={detailId} hidden={!open} className="mt-3 space-y-3 border-t border-line pt-3">
+          <div id={detailId} hidden={!open} className="mt-3 space-y-4 border-t border-line pt-3">
             {issues.map((issue) => {
-              const first = firstStepFor(issue.id);
-              return first !== index ? (
-                <p key={issue.id} className="text-[0.95rem] text-ink-soft">
-                  <span className="font-semibold text-ink">{issue.title}</span> — see step {first + 1}.
-                </p>
+              const primary = primaryFor(issue.id);
+              const kind = linkKind(issue, step.id);
+              return primary !== index ? (
+                <div key={issue.id} className="space-y-1.5">
+                  <p className="flex flex-wrap items-center gap-2 text-[0.95rem] text-ink-soft">
+                    <LinkTag kind={kind} />
+                    <span>
+                      <span className="font-semibold text-ink">{issue.title}</span> — see step {primary + 1}.
+                    </span>
+                  </p>
+                  {(kind === "inferred" || (kind === "possible" && issue.evidenceSource === "patient_text")) && <InferenceNote />}
+                </div>
               ) : (
-                <IssueDetail key={issue.id} issue={issue} onFindSupport={onFindSupport} />
+                <IssueDetail key={issue.id} issue={issue} stepId={step.id} onFindSupport={onFindSupport} />
               );
             })}
             {(step.clarificationNote || missing.length > 0) && (
@@ -359,17 +417,33 @@ function StepNode({
   );
 }
 
+/** Shown wherever a connection to this step is our inference rather than the patient's words. */
+function InferenceNote() {
+  return (
+    <p className="flex gap-1.5 text-sm leading-relaxed text-ask-ink">
+      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      We noticed this may be relevant to this step. You didn&apos;t say so directly, so it may be worth asking about.
+    </p>
+  );
+}
+
+/** One concern, separating what the patient said from what we inferred. */
 function IssueDetail({
   issue,
+  stepId,
   onFindSupport,
 }: {
   issue: FeasibilityIssue;
+  stepId: string | null;
   onFindSupport: (category: CategoryId | null) => void;
 }) {
+  const kind = linkKind(issue, stepId);
   const topic = hasLocalSupport(issue.category) ? SUPPORT_TOPICS[issue.category] : undefined;
   const label =
     issue.evidenceSource === "patient_text"
-      ? "You said"
+      ? issue.certainty === "PATIENT_STATED"
+        ? "You told us"
+        : "You mentioned"
       : issue.evidenceSource === "selected_topic"
         ? "You chose to think about"
         : "Your care plan says";
@@ -377,7 +451,7 @@ function IssueDetail({
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <CertaintyTag certainty={issue.certainty} />
+        <LinkTag kind={kind} />
         <p className="font-bold leading-snug">{issue.title}</p>
       </div>
       {issue.evidence && (
@@ -388,6 +462,11 @@ function IssueDetail({
             {quoted ? `“${issue.evidence}”` : issue.evidence}
           </span>
         </p>
+      )}
+      {(kind === "inferred" || (kind === "possible" && issue.evidenceSource === "patient_text")) && (
+        <div className="mt-1.5">
+          <InferenceNote />
+        </div>
       )}
       <p className="mt-1.5 text-[0.95rem] leading-relaxed text-ink-soft">{issue.whyItMayMatter}</p>
       {topic && (

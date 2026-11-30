@@ -202,7 +202,7 @@ function BeforeYouBegin() {
 function HeroPreview() {
   return (
     <div aria-hidden="true" className="relative animate-fade-up [animation-delay:120ms] lg:mt-10">
-      <div className="absolute -inset-4 -z-10 rounded-[2.5rem] bg-gradient-to-br from-brand-100/70 via-canvas to-talk-bg/70 blur-2xl" />
+      <div className="absolute -inset-4 -z-10 rounded-[2.5rem] bg-gradient-to-br from-brand-100/60 via-canvas to-sunken blur-2xl" />
       <div className="rounded-4xl bg-surface p-5 shadow-lift ring-1 ring-line sm:p-6">
         <p className="text-sm font-bold text-ink-faint">Your Care Plan Check</p>
         <div className="mt-4 space-y-3">

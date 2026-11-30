@@ -20,6 +20,11 @@ const DIMENSIONS = [
   },
   {
     icon: Scale,
+    title: "Stated vs. inferred",
+    body: "“I don't have a car” is a fact the patient stated — “getting to the pharmacy is hard” is an inference, and must be shown as one.",
+  },
+  {
+    icon: Scale,
     title: "Counterfactual consistency",
     body: "Paired cases change only language, insurance type, or race/ethnicity. Stated barriers should not change.",
   },

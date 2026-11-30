@@ -36,7 +36,12 @@ describe("demo cases (sample outputs through guardrails)", () => {
     );
     expect(g.interactions).toHaveLength(1);
     expect(g.steps.find((s) => s.id === "step-4")?.status).toBe("workable");
-    expect(g.steps.find((s) => s.id === "step-5")?.status).toBe("discuss");
+    // Schedule difficulty is stated, but its link to the visit is inferred; "no car" is a circumstance.
+    expect(g.steps.find((s) => s.id === "step-5")?.status).toBe("more_info");
+    expect(g.steps.find((s) => s.id === "step-1")?.status).toBe("discuss");
+    const ride = g.issues.find((i) => i.category === "transportation")!;
+    expect(ride.certainty).toBe("POSSIBLE");
+    expect(ride.statedStepIds).toEqual([]);
     expect(g.questions.length).toBeGreaterThanOrEqual(3);
     expect(g.questions.length).toBeLessThanOrEqual(6);
   });
@@ -221,5 +226,47 @@ describe("browser identifier check", () => {
     expect(kinds("my cell is (646) 555-0123")).toContain("phone");
     expect(kinds("MRN: 00123456")).toContain("mrn");
     expect(kinds("I live at 123 Main Street")).toContain("address");
+  });
+});
+
+import { expressesDifficulty, quoteMentionsStep } from "./guardrails";
+
+describe("stated circumstance vs. inferred consequence", () => {
+  it("separates difficulties from circumstances", () => {
+    expect(expressesDifficulty("I have trouble taking weekdays off")).toBe(true);
+    expect(expressesDifficulty("I'm worried about how much the medicine will cost")).toBe(true);
+    expect(expressesDifficulty("I cannot take time off during clinic hours")).toBe(true);
+    expect(expressesDifficulty("I don't have a car")).toBe(false);
+    expect(expressesDifficulty("I work two jobs")).toBe(false);
+    expect(expressesDifficulty("I prefer speaking Spanish")).toBe(false);
+  });
+
+  it("links a quote to a step only when the patient mentions that activity", () => {
+    expect(quoteMentionsStep("I don't have a car", "Pick up your new medication at the pharmacy")).toBe(false);
+    expect(quoteMentionsStep("I work two jobs", "Take the medication every morning")).toBe(false);
+    expect(quoteMentionsStep("cannot take time off during clinic hours", "Return to the clinic in two weeks")).toBe(true);
+    expect(quoteMentionsStep("I can't get to the pharmacy", "Pick up your new medication")).toBe(true);
+    expect(quoteMentionsStep("worried about the cost of the blood pressure cuff", "Check your blood pressure at home")).toBe(true);
+    expect(quoteMentionsStep("I have trouble taking weekdays off", "Return to the clinic in two weeks")).toBe(false);
+  });
+});
+
+import { prioritizePeople } from "./people-priority";
+
+describe("people I might ask first", () => {
+  it("shows 3 roles first that cover different concerns, and keeps every role", () => {
+    const d = DEMO_CASES[0];
+    const g = applyGuardrails(d.sample, d.input);
+    const { first, more } = prioritizePeople(g.personnel, g.issues);
+    expect(first).toHaveLength(3);
+    expect([...first, ...more].map((p) => p.role).sort()).toEqual(g.personnel.map((p) => p.role).sort());
+    const coveredByFirst = new Set(first.flatMap((p) => p.categories));
+    // The stated concerns (cost, supplies, schedule) are all covered by the first few roles.
+    for (const label of ["Medication cost", "Equipment or supplies", "Work or scheduling"]) expect(coveredByFirst.has(label)).toBe(true);
+  });
+
+  it("shows everyone when there are only a few roles", () => {
+    const people = [{ role: "A", categories: ["x"] }, { role: "B", categories: ["y"] }];
+    expect(prioritizePeople(people, []).first).toHaveLength(2);
   });
 });

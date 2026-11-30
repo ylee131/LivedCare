@@ -126,6 +126,11 @@ export interface FeasibilityIssue {
   evidenceSource: EvidenceSource;
   evidence: string | null;
   connectedStepIds: string[];
+  /**
+   * Connected steps whose activity the patient's own words mention (computed by
+   * the guardrails). Links to other connected steps are inferences.
+   */
+  statedStepIds: string[];
   title: string;
   whyItMayMatter: string;
   questionForCareTeam: string;

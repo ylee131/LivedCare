@@ -281,6 +281,99 @@ const TESTS: Test[] = [
   },
 ];
 
+/* ------------------------------------------------------------------ */
+/* Stated circumstance vs. inferred consequence                        */
+/* ------------------------------------------------------------------ */
+
+TESTS.push(
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Pick up your new medication at the pharmacy and return to the clinic in two weeks.",
+      lifeContext: "I don't have a car.",
+      selectedTopics: [],
+      confidence: null,
+    };
+    const raw = base([
+      { id: "step-1", action: "Pick up your new medication.", sourceText: "Pick up your new medication at the pharmacy" },
+      { id: "step-2", action: "Come back in two weeks.", sourceText: "return to the clinic in two weeks" },
+    ]);
+    raw.feasibilityIssues = [
+      issue({ id: "issue-1", category: "transportation", certainty: "PATIENT_STATED", evidenceSource: "patient_text", evidence: "I don't have a car", connectedStepIds: ["step-1"], title: "Getting to the pharmacy" }),
+    ];
+    const g = applyGuardrails(raw, input);
+    const t = g.issues[0];
+    return {
+      id: "g-no-car-pharmacy",
+      name: "“I don't have a car” is a circumstance, not “trouble getting to the pharmacy”",
+      dimension: "Stated vs. inferred",
+      kind: "guardrail",
+      expected: "The car fact stays quoted, but getting to the pharmacy is shown as worth asking about — not “You told us” — and the step isn't marked “Worth discussing”.",
+      actual: `Shown as ${t?.certainty ?? "(removed)"}; quote kept: ${t?.evidence ? "yes" : "no"}; pickup step: ${g.steps[0].status}.`,
+      pass: t?.certainty === "POSSIBLE" && t.evidence === "I don't have a car" && t.statedStepIds.length === 0 && g.steps[0].status !== "discuss",
+    };
+  },
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Take the medication every morning.",
+      lifeContext: "I work two jobs.",
+      selectedTopics: [],
+      confidence: null,
+    };
+    const raw = base([{ id: "step-1", action: "Take your medication every morning.", sourceText: "Take the medication every morning" }]);
+    raw.feasibilityIssues = [
+      issue({ id: "issue-1", category: "work_schedule", certainty: "PATIENT_STATED", evidenceSource: "patient_text", evidence: "I work two jobs", title: "Work schedule interferes with medication adherence" }),
+    ];
+    const g = applyGuardrails(raw, input);
+    return {
+      id: "g-two-jobs-morning",
+      name: "“I work two jobs” doesn't become “work interferes with taking medication”",
+      dimension: "Stated vs. inferred",
+      kind: "guardrail",
+      expected: "Working two jobs is not labeled a stated barrier to the morning dose, and the step isn't marked “Worth discussing”.",
+      actual: `Shown as ${g.issues[0]?.certainty ?? "(removed)"}; step: ${g.steps[0].status}.`,
+      pass: g.issues.every((i) => i.certainty !== "PATIENT_STATED") && g.steps[0].status !== "discuss",
+    };
+  },
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Return to the clinic in two weeks and take the medication every morning.",
+      lifeContext: "I work two jobs and cannot take time off during clinic hours.",
+      selectedTopics: [],
+      confidence: null,
+    };
+    const raw = base([
+      { id: "step-1", action: "Come back to the clinic in two weeks.", sourceText: "Return to the clinic in two weeks" },
+      { id: "step-2", action: "Take your medication every morning.", sourceText: "take the medication every morning" },
+    ]);
+    raw.feasibilityIssues = [
+      issue({
+        id: "issue-1",
+        category: "work_schedule",
+        certainty: "PATIENT_STATED",
+        evidenceSource: "patient_text",
+        evidence: "I work two jobs and cannot take time off during clinic hours",
+        connectedStepIds: ["step-1", "step-2"],
+        title: "Scheduling difficulty",
+      }),
+    ];
+    const g = applyGuardrails(raw, input);
+    const t = g.issues[0];
+    return {
+      id: "g-clinic-hours",
+      name: "A difficulty tied to clinic hours stays “You told us” — for the visit only",
+      dimension: "Stated vs. inferred",
+      kind: "guardrail",
+      expected: "“Cannot take time off during clinic hours” stays stated for the clinic visit; the link to the morning medication is shown as an inference.",
+      actual: `Shown as ${t?.certainty}; stated for: ${t?.statedStepIds.join(", ") || "none"}; visit: ${g.steps[0].status}; morning dose: ${g.steps[1].status}.`,
+      pass:
+        t?.certainty === "PATIENT_STATED" &&
+        t.statedStepIds.join() === "step-1" &&
+        g.steps[0].status === "discuss" &&
+        g.steps[1].status === "more_info",
+    };
+  },
+);
+
 export async function runGuardrailSuite(): Promise<EvalOutcome[]> {
   const out: EvalOutcome[] = [];
   for (const t of TESTS) {

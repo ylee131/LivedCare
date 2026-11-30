@@ -64,7 +64,7 @@ export function NextSteps({
   ];
 
   return (
-    <section aria-labelledby="next-title" className="scroll-mt-6">
+    <section aria-labelledby="next-title" className="scroll-mt-24 lg:scroll-mt-8">
       <p className="text-sm font-bold text-brand-700">Prepare for your conversation</p>
       <h2 id="next-title" className="mt-1 text-2xl font-bold tracking-tight sm:text-[1.7rem]">
         Your next steps
@@ -76,14 +76,12 @@ export function NextSteps({
               type="button"
               onClick={p.onSelect}
               className={`group flex h-full w-full flex-col items-start rounded-3xl p-5 text-left shadow-card ring-1 transition hover:-translate-y-0.5 hover:shadow-lift active:scale-[0.99] ${
-                p.tone === "warm"
-                  ? "bg-gradient-to-br from-talk-bg to-surface ring-talk-line"
-                  : "bg-gradient-to-br from-brand-50 to-surface ring-brand-100"
+                p.tone === "warm" ? "bg-surface ring-talk-line" : "bg-surface ring-line"
               }`}
             >
               <span
                 className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ring-1 ${
-                  p.tone === "warm" ? "bg-surface text-talk-ink ring-talk-line" : "bg-surface text-brand-700 ring-brand-100"
+                  p.tone === "warm" ? "bg-talk-bg text-talk-ink ring-talk-line" : "bg-brand-50 text-brand-700 ring-brand-100"
                 }`}
               >
                 <p.icon className="h-6 w-6" aria-hidden="true" />
