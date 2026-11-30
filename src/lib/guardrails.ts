@@ -143,13 +143,15 @@ const ACTIVITY_GROUPS: RegExp[] = [
   /\b(pharmacy|pharmacies|pick(ing)? (it |them )?up|pickup|refills?|prescriptions?)\b/i,
   /\b(medications?|medicines?|meds|pills?|tablets?|doses?|insulin)\b/i,
   /\b(blood pressure|blood sugar|cuff|monitor(ing)?|meter|glucose|test strips?|readings?)\b/i,
-  /\b(diet|salt|sodium|food|eat(ing)?|meals?|groceries|cook(ing)?)\b/i,
+  /\b(diet|dietary|dietitian|nutrition(al)?|nutrients?|meal plans?|eating plan|carbs?|carbohydrates?|salt|sodium|foods?|eat(ing)?|meals?|grocer(y|ies)|food pantr(y|ies)|cook(ing)?)\b/i,
   /\b(walk(ing)?|exercises?|workouts?|stretch(es|ing)?)\b/i,
   /\b(video|telehealth|virtual|online|app|portal)\b/i,
   /\b(labs?|blood work|blood tests?|tests?)\b/i,
 ];
 
-const LINK_STOPWORDS = new Set(["your", "with", "have", "that", "this", "from", "every", "each", "about", "will", "into", "they", "them", "then", "than", "when", "what", "take", "make", "keep", "some", "more", "less", "days", "time", "week", "weeks", "day", "two", "once", "daily", "home", "also", "just", "been", "being", "would", "could", "should", "start", "new"]);
+const LINK_STOPWORDS = new Set(["your", "with", "have", "that", "this", "from", "every", "each", "about", "will", "into", "they", "them", "then", "than", "when", "what", "take", "make", "keep", "some", "more", "less", "days", "time", "week", "weeks", "day", "two", "once", "daily", "home", "also", "just", "been", "being", "would", "could", "should", "start", "new",
+  // Generic words that don't identify an activity ("follow the plan" vs "follow-up", "care team").
+  "follow", "care", "team", "plan", "plans", "discussed", "talked", "told", "gave", "given", "said", "going", "part", "parts", "things", "thing"]);
 
 /** True if the patient's quote explicitly mentions the activity of this care-plan step. */
 export function quoteMentionsStep(quote: string | null | undefined, stepText: string): boolean {
@@ -403,6 +405,10 @@ function introducesNewNumbers(action: string, carePlan: string): boolean {
 /* ------------------------------------------------------------------ */
 
 const CERTAINTY_RANK: Record<Certainty, number> = { PATIENT_STATED: 2, POSSIBLE: 1, NEEDS_CLARIFICATION: 0 };
+
+/** Gaps in clinical instruction detail — outside LivedCare's feasibility scope on their own. */
+const CLINICAL_DETAIL_GAP =
+  /\b(how often|how many times|what times?|which times?|when (should|do|to)|what time of day|frequency|how much (medication|medicine|insulin)|dose|dosage|target|range|what numbers?|normal reading|how long (should|do|to)|how many (days|weeks|readings))\b/i;
 
 export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): GuardedAnalysis {
   const ctx: Sanitizer = { events: [] };
@@ -724,6 +730,23 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
     });
   }
 
+  /* ---- 4a. Stay in scope: missing clinical details aren't feasibility gaps ---- */
+  // LivedCare checks whether a plan fits the patient's life, not whether the
+  // clinician's instructions are complete. Missing clinical detail (how often,
+  // dose, timing) doesn't make a step "unclear" unless a concern the patient
+  // raised touches it; nor does anything on a step the patient said is fine.
+  // Practical gaps ("do you have what you need?") stay in scope.
+  const hasConcern = (sid: string) => issues.some((i) => i.connectedStepIds.includes(sid));
+  let keptAsWritten = 0;
+  for (const st of steps) {
+    if (!st.isAmbiguous || hasConcern(st.id) || st.sourceText === clip(carePlan.trim(), 400)) continue;
+    const clinicalOnly = !st.clarificationNote || CLINICAL_DETAIL_GAP.test(st.clarificationNote);
+    if (!clinicalOnly && !fineSteps.has(st.id)) continue;
+    st.isAmbiguous = false;
+    st.clarificationNote = null;
+    keptAsWritten++;
+  }
+
   /* ---- 4. Missing information ---- */
   // Only feasibility-relevant gaps: tied to a step the patient hasn't said is fine,
   // or plan-level when the patient is unsure about the plan as a whole.
@@ -734,12 +757,25 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
     const stepId = sid && stepIds.has(sid) ? sid : null;
     const question = asQuestion(safeText(m.question, "", ctx, "missing information"));
     if (!question || question === "?" || GENERIC_QUESTION.test(question) || GENERIC_QUESTION.test(m.description)) continue;
+    // Missing clinical detail (how often, dose, timing, targets) is for the care team's
+    // instructions — out of scope unless a concern the patient raised touches that step.
+    if (CLINICAL_DETAIL_GAP.test(`${m.description} ${question}`) && !(stepId && hasConcern(stepId))) {
+      keptAsWritten++;
+      continue;
+    }
     if (stepId ? fineSteps.has(stepId) : !planUncertain) continue;
     if (missingInformation.length >= 4) break;
     missingInformation.push({
       stepId,
       description: safeText(m.description, "Some details aren't clear yet.", ctx, "missing information"),
       question,
+    });
+  }
+
+  if (keptAsWritten > 0) {
+    ctx.events.push({
+      type: "kept_step_as_written",
+      detail: "Kept your care plan as written instead of flagging missing instruction details (like how often or when). Those are for your care team's instructions, not something LivedCare checks.",
     });
   }
 
@@ -810,6 +846,29 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
     if (linked.some((i) => i.certainty === "PATIENT_STATED" && i.statedStepIds.includes(step.id))) status = "discuss";
     else if (linked.length > 0 || step.isAmbiguous || missing) status = "more_info";
     step.status = status;
+  }
+
+  /* ---- 6b. Status and questions can't contradict each other ---- */
+  // A step marked "Need more information" only because something is unclear must
+  // come with a clarification question; otherwise it is kept as written.
+  for (const step of steps) {
+    if (step.status !== "more_info" || step.issueIds.length > 0) continue;
+    const gaps = missingInformation.filter((m) => m.stepId === step.id);
+    const asked = (t: string) => questions.some((q) => areNearDuplicates(q.text, t));
+    if (gaps.some((m) => asked(m.question))) continue;
+    if (gaps.length > 0) {
+      questions.push({ id: `q-${questions.length + 1}`, text: gaps[0].question, relatedIssueIds: [], basis: "missing_info" });
+      continue;
+    }
+    const note = step.clarificationNote;
+    if (step.isAmbiguous && note && asked(note)) continue;
+    if (step.isAmbiguous && step.sourceText === clip(carePlan.trim(), 400)) {
+      questions.push({ id: `q-${questions.length + 1}`, text: "Can you go over each part of my care plan with me?", relatedIssueIds: [], basis: "ambiguity" });
+      continue;
+    }
+    step.isAmbiguous = false;
+    step.clarificationNote = null;
+    step.status = "workable";
   }
 
   /* ---- 7. People who may be able to help (fixed table) ---- */

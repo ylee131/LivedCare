@@ -728,6 +728,127 @@ TESTS.push(
   },
 );
 
+/* ------------------------------------------------------------------ */
+/* Production regressions                                              */
+/* ------------------------------------------------------------------ */
+
+const DIABETES = {
+  carePlan:
+    "Take my diabetes medication every morning, check my blood sugar at home, follow the nutrition plan I discussed with my care team, and return for a follow-up visit next month.",
+  lifeContext:
+    "Taking my medication is manageable, and I already have what I need to check my blood sugar. The part I'm worried about is food. I rely on a food pantry for many of my groceries, so I don't always get to choose what foods are available. I already scheduled my follow-up appointment and can get there.",
+};
+const FOOD_QUOTE =
+  "The part I'm worried about is food. I rely on a food pantry for many of my groceries, so I don't always get to choose what foods are available.";
+
+function diabetesRaw(): AiAnalysis {
+  const raw = base([
+    { id: "step-1", action: "Take your diabetes medication every morning.", sourceText: "Take my diabetes medication every morning" },
+    { id: "step-2", action: "Check your blood sugar at home.", sourceText: "check my blood sugar at home" },
+    { id: "step-3", action: "Follow the nutrition plan you talked about with your care team.", sourceText: "follow the nutrition plan I discussed with my care team" },
+    { id: "step-4", action: "Return for a follow-up visit next month.", sourceText: "return for a follow-up visit next month" },
+  ]);
+  // As seen in production: the model flags the missing blood-sugar frequency.
+  raw.carePlanSteps[1].isAmbiguous = true;
+  raw.carePlanSteps[1].clarificationNote = "The plan doesn't say how often to check your blood sugar.";
+  raw.missingInformation = [{ stepId: "step-2", description: "How often to check your blood sugar", question: "How often should I check my blood sugar?" }];
+  raw.feasibilityIssues = [
+    issue({
+      id: "issue-1",
+      category: "food_diet",
+      certainty: "PATIENT_STATED",
+      evidenceSource: "patient_text",
+      evidence: FOOD_QUOTE,
+      connectedStepIds: ["step-3"],
+      title: "Following the nutrition plan with food pantry groceries",
+      questionForCareTeam: "Can we talk about how to follow my nutrition plan with the foods I can get from a food pantry?",
+    }),
+  ];
+  raw.questionsForCareTeam = [{ text: "Can we talk about how to follow my nutrition plan with the foods I can get from a food pantry?", relatedIssueIds: ["issue-1"] }];
+  return raw;
+}
+
+TESTS.push(
+  () => {
+    const g = applyGuardrails(diabetesRaw(), { ...DIABETES, selectedTopics: [], confidence: "some_parts_difficult" });
+    const status = g.steps.map((x) => x.status);
+    const food = g.issues.find((i) => i.category === "food_diet");
+    return {
+      id: "g-diabetes-food",
+      name: "Type 2 diabetes example: the food concern stays on the nutrition step",
+      dimension: "Stated vs. inferred",
+      kind: "guardrail",
+      expected:
+        "Medication, blood sugar checks and follow-up look workable; the nutrition plan is a patient-stated food concern grounded in “The part I'm worried about is food…”. No equipment or access concern is invented.",
+      actual: `Statuses: ${status.join(", ")}; food: ${food ? `${food.certainty}, stated for ${food.statedStepIds.join(", ") || "no step"}` : "removed"}; concerns: ${g.issues.length}.`,
+      pass:
+        status.join() === "workable,workable,discuss,workable" &&
+        food?.certainty === "PATIENT_STATED" &&
+        food.statedStepIds.join() === "step-3" &&
+        food.evidence === FOOD_QUOTE &&
+        g.issues.length === 1 &&
+        g.resourceCategories.includes("food_diet"),
+    };
+  },
+  () => {
+    const raw = diabetesRaw();
+    raw.feasibilityIssues = [];
+    raw.questionsForCareTeam = [];
+    const g = applyGuardrails(raw, { carePlan: DIABETES.carePlan, lifeContext: "", selectedTopics: [], confidence: null });
+    return {
+      id: "g-clinical-detail-scope",
+      name: "A missing clinical detail (how often to check) doesn't become “Need more information”",
+      dimension: "Plan fidelity",
+      kind: "guardrail",
+      expected: "LivedCare checks fit with daily life, not completeness of instructions: the step is kept as written, with no clarification issue or question.",
+      actual: `Blood sugar step: ${g.steps[1].status}; questions: ${quoteList(g.questions.map((q) => q.text))}.`,
+      pass: g.steps[1].status === "workable" && !g.steps[1].isAmbiguous && g.questions.length === 0 && g.missingInformation.length === 0,
+    };
+  },
+  () => {
+    // Invariant over every scenario in this suite's inputs: status and questions never contradict.
+    const cases: { name: string; raw: AiAnalysis; input: GuardrailInput }[] = [
+      { name: "diabetes", raw: diabetesRaw(), input: { ...DIABETES, selectedTopics: [], confidence: "some_parts_difficult" } },
+      {
+        name: "practical gap",
+        raw: (() => {
+          const r = base([{ id: "step-1", action: "Check your blood pressure at home.", sourceText: "Check my blood pressure at home" }]);
+          r.missingInformation = [{ stepId: "step-1", description: "Whether you have a monitor", question: "Do you already have what you need to check your blood pressure at home?" }];
+          return r;
+        })(),
+        input: { carePlan: "Check my blood pressure at home.", lifeContext: "", selectedTopics: [], confidence: null },
+      },
+      {
+        name: "ambiguous, no question",
+        raw: (() => {
+          const r = base([{ id: "step-1", action: "Use the inhaler.", sourceText: "Use the inhaler" }]);
+          r.carePlanSteps[0].isAmbiguous = true;
+          r.carePlanSteps[0].clarificationNote = "It isn't clear whether you have the inhaler yet.";
+          return r;
+        })(),
+        input: { carePlan: "Use the inhaler.", lifeContext: "", selectedTopics: [], confidence: null },
+      },
+    ];
+    const broken: string[] = [];
+    for (const c of cases) {
+      const g = applyGuardrails(c.raw, c.input);
+      for (const st of g.steps) {
+        if (st.status !== "more_info" || st.issueIds.length > 0) continue;
+        if (g.questions.length === 0) broken.push(`${c.name}: “${st.action}”`);
+      }
+    }
+    return {
+      id: "g-status-question-consistency",
+      name: "“Need more information” always comes with a question (or a concern)",
+      dimension: "Question quality",
+      kind: "guardrail",
+      expected: "No step is marked “Need more information” while the Questions section says no questions are needed.",
+      actual: broken.length ? `Contradictions: ${broken.join("; ")}` : "No contradictions.",
+      pass: broken.length === 0,
+    };
+  },
+);
+
 export async function runGuardrailSuite(): Promise<EvalOutcome[]> {
   const out: EvalOutcome[] = [];
   for (const t of TESTS) {

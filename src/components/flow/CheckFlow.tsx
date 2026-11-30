@@ -1,6 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChipId, ConfidenceId } from "@/lib/categories";
 import { findPatientExample } from "@/lib/patient-examples";
@@ -71,6 +71,8 @@ interface PendingCheck {
  */
 export function CheckFlow() {
   const params = useSearchParams();
+  const router = useRouter();
+  const exampleParam = params.get("example");
   const [phase, setPhase] = useState<Phase | null>(null);
   const [input, setInput] = useState<FlowInput>(EMPTY);
   const [exampleId, setExampleId] = useState<string | null>(null);
@@ -79,7 +81,8 @@ export function CheckFlow() {
   const [check, setCheck] = useState<PendingCheck | null>(null);
   const [focusField, setFocusField] = useState<{ field: Field; n: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const started = useRef(false);
+  /** The ?example= value the current state was built from (undefined = not yet initialised). */
+  const appliedParam = useRef<string | null | undefined>(undefined);
 
   const applyExample = useCallback((id: string) => {
     const ex = findPatientExample(id);
@@ -95,24 +98,40 @@ export function CheckFlow() {
     return true;
   }, []);
 
+  /** Picking an example card: load it AND put its id in the URL, so the two can't disagree. */
   const loadExample = useCallback(
     (id: string) => {
-      if (applyExample(id)) setPhase("plan");
+      if (!applyExample(id)) return;
+      appliedParam.current = id;
+      setResult(null);
+      setPhase("plan");
+      router.replace(`/check?example=${encodeURIComponent(id)}`, { scroll: false });
     },
-    [applyExample],
+    [applyExample, router],
   );
 
-  // First render: decide between the intro checkpoint and Step 1, and apply ?example=.
+  // Keep state in step with ?example=. This runs on first render AND whenever the
+  // parameter changes — including when Next.js restores this page from its
+  // navigation cache with its old state (e.g. Home → "Try an example"), which
+  // previously left an earlier example loaded under a different URL.
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
     // The statically prerendered shell may hydrate before search params are available.
-    const ex = params.get("example") ?? new URLSearchParams(window.location.search).get("example");
-    // One-time setup that depends on the URL and browser storage, which aren't available during prerender.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (ex) applyExample(ex);
-    setPhase(introSeen() ? "plan" : "intro");
-  }, [params, applyExample]);
+    const fromUrl = exampleParam ?? new URLSearchParams(window.location.search).get("example");
+    const firstRun = appliedParam.current === undefined;
+    if (!firstRun && fromUrl === appliedParam.current) return;
+    appliedParam.current = fromUrl;
+    if (fromUrl && findPatientExample(fromUrl)) {
+      abortRef.current?.abort();
+      // Depends on the URL and browser storage, which aren't available during prerender.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      applyExample(fromUrl);
+      setResult(null);
+      setCheck(null);
+      setPhase(introSeen() ? "plan" : "intro");
+    } else if (firstRun) {
+      setPhase(introSeen() ? "plan" : "intro");
+    }
+  }, [exampleParam, applyExample]);
 
   // Move focus and scroll to the top of each new screen (keyboard + screen reader friendly).
   const headingRef = useRef<HTMLDivElement>(null);
@@ -213,6 +232,8 @@ export function CheckFlow() {
     setError(null);
     setExampleId(null);
     setPhase("plan");
+    appliedParam.current = null;
+    router.replace("/check", { scroll: false });
   }
 
   return (

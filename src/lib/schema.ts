@@ -176,7 +176,8 @@ export type GuardrailEventType =
   | "removed_contact_details"
   | "trimmed_questions"
   | "removed_untraceable_question"
-  | "fixed_reference";
+  | "fixed_reference"
+  | "kept_step_as_written";
 
 export interface GuardrailEvent {
   type: GuardrailEventType;
