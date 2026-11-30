@@ -1,6 +1,6 @@
 "use client";
 
-import { Info } from "lucide-react";
+import { Info, ShieldCheck } from "lucide-react";
 import { useDeferredValue, type ReactNode } from "react";
 import { detectIdentifyingInfo } from "@/lib/privacy";
 
@@ -13,6 +13,7 @@ export function TextArea({
   maxLength,
   rows = 6,
   hint,
+  reminder,
 }: {
   id: string;
   label: string;
@@ -22,6 +23,8 @@ export function TextArea({
   maxLength: number;
   rows?: number;
   hint?: string;
+  /** Privacy reminder shown right above the text box (and read with it by screen readers). */
+  reminder?: { title: string; body?: string; compact?: boolean };
 }) {
   const near = value.length > maxLength * 0.85;
   return (
@@ -34,6 +37,20 @@ export function TextArea({
           {hint}
         </p>
       )}
+      {reminder && (
+        <div
+          id={`${id}-privacy`}
+          className={`mb-2.5 flex gap-2.5 rounded-2xl bg-brand-50 text-brand-900 ring-1 ring-brand-100 ${
+            reminder.compact ? "px-3.5 py-2.5 text-sm" : "px-4 py-3 text-[0.95rem]"
+          }`}
+        >
+          <ShieldCheck className={`shrink-0 text-brand-600 ${reminder.compact ? "mt-px h-4 w-4" : "mt-0.5 h-5 w-5"}`} aria-hidden="true" />
+          <p className="leading-relaxed">
+            <span className="font-bold">{reminder.title}</span>
+            {reminder.body && <span className="mt-0.5 block text-brand-900/80">{reminder.body}</span>}
+          </p>
+        </div>
+      )}
       <textarea
         id={id}
         value={value}
@@ -41,7 +58,7 @@ export function TextArea({
         placeholder={placeholder}
         maxLength={maxLength}
         rows={rows}
-        aria-describedby={hint ? `${id}-hint` : undefined}
+        aria-describedby={[hint && `${id}-hint`, reminder && `${id}-privacy`].filter(Boolean).join(" ") || undefined}
         className="block w-full resize-y rounded-3xl border-0 bg-surface px-5 py-4 text-lg leading-relaxed text-ink shadow-card ring-1 ring-line-strong transition placeholder:text-ink-faint/80 focus:outline-none focus:ring-[3px] focus:ring-brand-500"
       />
       {near && (
@@ -63,8 +80,8 @@ export function IdentifyingInfoWarning({ text }: { text: string }) {
     <p role="status" className="mt-3 flex gap-2 rounded-2xl bg-ask-bg p-4 text-[0.95rem] leading-relaxed text-ask-ink ring-1 ring-ask-line">
       <Info className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
       <span>
-        It looks like this might include <strong>{phrase}</strong>. Please remove it if you can — we&apos;ll also try to
-        remove it automatically before anything is sent.
+        This might include <strong>{phrase}</strong>. Please remove it before you continue. (This check looks for a
+        few common patterns only, so please also check for names and other details yourself.)
       </span>
     </p>
   );

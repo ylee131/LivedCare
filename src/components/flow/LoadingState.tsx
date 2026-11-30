@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 const MESSAGES = [
   "Looking at how your plan fits into your life…",
   "Matching each step to what you shared…",
-  "Writing questions you might want to ask…",
+  "Preparing questions to bring to your care team…",
   "Finding the kinds of people who may be able to help…",
 ];
 
@@ -27,7 +27,9 @@ export function LoadingState() {
       <h1 tabIndex={-1} className="mt-8 max-w-md text-2xl font-bold tracking-tight outline-none" aria-live="polite">
         {MESSAGES[i]}
       </h1>
-      <p className="mt-3 max-w-sm text-ink-soft">This usually takes less than a minute. Nothing you entered is saved.</p>
+      <p className="mt-3 max-w-sm text-ink-soft">
+        This usually takes less than a minute. You&apos;ll get a guide to bring to your care team — not a new care plan.
+      </p>
       <div className="mt-10 w-full max-w-md space-y-3" aria-hidden="true">
         {[0, 1, 2].map((n) => (
           <div key={n} className="h-16 rounded-2xl bg-surface ring-1 ring-line">

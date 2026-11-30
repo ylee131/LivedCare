@@ -132,3 +132,94 @@ describe("resources", () => {
     expect(mapRecord({ brief_excerpt: "Food help", program_url: "https://x.gov" }, 0)).toBeNull();
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Conversation-prep additions                                         */
+/* ------------------------------------------------------------------ */
+
+import { CATEGORIES, CATEGORY_IDS, ROLE_DESCRIPTIONS, SUPPORT_TOPICS } from "./categories";
+import { firstIdentifierMatch } from "./privacy";
+import { includedByDefault, prioritizeQuestions } from "./question-priority";
+import { CLINIC_HANDLED, hasLocalSupport } from "./resources/coverage";
+
+describe("question hierarchy", () => {
+  const issues = [
+    { id: "i-cost", category: "medication_cost", certainty: "PATIENT_STATED" },
+    { id: "i-equip", category: "equipment_cost", certainty: "PATIENT_STATED" },
+    { id: "i-work", category: "work_schedule", certainty: "PATIENT_STATED" },
+    { id: "i-ride", category: "transportation", certainty: "PATIENT_STATED" },
+    { id: "i-lang", category: "language_communication", certainty: "NEEDS_CLARIFICATION" },
+  ];
+  const q = (id: string, related: string[], origin: "core" | "support" = "core") => ({ id, relatedIssueIds: related, origin });
+
+  it("puts one question per stated concern first, caps at 5, and never drops a question", () => {
+    const all = [
+      q("c1", ["i-cost"]),
+      q("c2", ["i-cost"]),
+      q("c3", ["i-equip"]),
+      q("c4", ["i-work"]),
+      q("c5", ["i-ride"]),
+      q("c6", ["i-lang"]),
+      q("s1", ["i-work"], "support"),
+      q("s2", ["i-ride"], "support"),
+      q("s3", ["i-cost"], "support"),
+    ];
+    const { first, more } = prioritizeQuestions(all, issues);
+    expect(first.map((x) => x.id)).toEqual(["c1", "c3", "c4", "c5", "s1"]);
+    expect(first.length).toBeLessThanOrEqual(5);
+    expect([...first, ...more].map((x) => x.id).sort()).toEqual(all.map((x) => x.id).sort());
+  });
+
+  it("still shows a few first questions when nothing was stated", () => {
+    const { first } = prioritizeQuestions([q("a", ["i-lang"]), q("b", []), q("c", []), q("d", [])], issues);
+    expect(first.map((x) => x.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("includes first questions and the patient's own picks by default, not extra suggestions", () => {
+    expect(includedByDefault(q("x", []), true)).toBe(true);
+    expect(includedByDefault(q("y", [], "support"), false)).toBe(true);
+    expect(includedByDefault(q("z", []), false)).toBe(false);
+  });
+});
+
+describe("support links never dead-end", () => {
+  for (const c of CATEGORY_IDS) {
+    if (!hasLocalSupport(c)) continue;
+    it(`"${c}" link has wording and at least one listing for an NYC ZIP`, async () => {
+      expect(SUPPORT_TOPICS[c]?.cta).toBeTruthy();
+      const r = await searchResources("10458", [c]);
+      expect(r.resources.length).toBeGreaterThan(0);
+    });
+  }
+
+  it("never offers community-resource links for clinic-handled concerns", () => {
+    for (const c of CLINIC_HANDLED) expect(hasLocalSupport(c)).toBe(false);
+  });
+});
+
+describe("people who may help", () => {
+  it("has a specific, cautious description for every role in the fixed table", () => {
+    const roles = new Set(Object.values(CATEGORIES).flatMap((c) => c.roles));
+    for (const role of roles) {
+      expect(ROLE_DESCRIPTIONS[role], role).toBeTruthy();
+      expect(ROLE_DESCRIPTIONS[role]).toMatch(/^May /);
+    }
+  });
+});
+
+describe("browser identifier check", () => {
+  it("locates the first obvious identifier so it can be highlighted", () => {
+    const text = "Take pills daily. Call me at 212-555-0199 or email a@b.co";
+    const m = firstIdentifierMatch(text)!;
+    expect(text.slice(m.start, m.end)).toBe("212-555-0199");
+    expect(firstIdentifierMatch(DEMO_CASES[0].input.lifeContext)).toBeNull();
+  });
+
+  it("flags emails, phones, MRNs and street addresses before submission", () => {
+    const kinds = (t: string) => detectIdentifyingInfo(t).map((f) => f.kind);
+    expect(kinds("reach me at jane.doe@example.com")).toContain("email");
+    expect(kinds("my cell is (646) 555-0123")).toContain("phone");
+    expect(kinds("MRN: 00123456")).toContain("mrn");
+    expect(kinds("I live at 123 Main Street")).toContain("address");
+  });
+});

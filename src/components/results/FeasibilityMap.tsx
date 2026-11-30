@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowRight, Check, ChevronDown, CircleHelp, Quote, Zap } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, CircleHelp, MapPin, Quote, Zap } from "lucide-react";
 import { useState } from "react";
-import { CATEGORIES } from "@/lib/categories";
+import { CATEGORIES, SUPPORT_TOPICS, type CategoryId } from "@/lib/categories";
+import { hasLocalSupport } from "@/lib/resources/coverage";
 import type { CarePlanStep, FeasibilityIssue, Interaction, MissingInfo, StepStatus } from "@/lib/schema";
 import { CERTAINTY_META, CertaintyTag, STATUS_META } from "../ui/StatusPill";
 import { CATEGORY_ICON } from "./icons";
@@ -66,6 +67,17 @@ export function MapLegend({ statuses, stated, unsure }: { statuses: StepStatus[]
 /* The map                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The step where a concern is shown in full (and gets its action buttons): the
+ * first step the concern itself lists, e.g. "no car" → "Come back in two
+ * weeks". Other steps it touches show a short "see step N" reference instead.
+ */
+function primaryStepIndex(issueId: string, steps: CarePlanStep[], byId: Map<string, FeasibilityIssue>): number {
+  const primary = byId.get(issueId)?.connectedStepIds[0];
+  const idx = primary ? steps.findIndex((s) => s.id === primary) : -1;
+  return idx !== -1 ? idx : steps.findIndex((x) => x.issueIds.includes(issueId));
+}
+
 export function FeasibilityMap({
   steps,
   issues,
@@ -73,6 +85,7 @@ export function FeasibilityMap({
   missing,
   explored,
   onExplore,
+  onFindSupport,
 }: {
   steps: CarePlanStep[];
   issues: FeasibilityIssue[];
@@ -81,6 +94,8 @@ export function FeasibilityMap({
   /** Issue ids the patient has already picked options for. */
   explored: Set<string>;
   onExplore: (issueId: string) => void;
+  /** Jump to "Find support near me" for a concern category (only offered when listings exist). */
+  onFindSupport: (category: CategoryId | null) => void;
 }) {
   const byId = new Map(issues.map((i) => [i.id, i]));
   const unlinked = issues.filter((i) => i.connectedStepIds.length === 0);
@@ -107,18 +122,19 @@ export function FeasibilityMap({
             index={i}
             last={i === steps.length - 1 && unlinked.length === 0}
             issues={s.issueIds.map((id) => byId.get(id)).filter((x): x is FeasibilityIssue => !!x)}
-            firstStepFor={(issueId) => steps.findIndex((x) => x.issueIds.includes(issueId))}
+            firstStepFor={(issueId) => primaryStepIndex(issueId, steps, byId)}
             interactions={interactions.filter((x) => x.stepId === s.id)}
             issueById={byId}
             missing={missing.filter((m) => m.stepId === s.id)}
             explored={explored}
             onExplore={onExplore}
+            onFindSupport={onFindSupport}
           />
         ))}
         {unlinked.length > 0 && (
-          <li className="relative grid grid-cols-[2.75rem_1fr] gap-3 sm:grid-cols-[3.25rem_1fr] sm:gap-4">
+          <li className="relative grid grid-cols-[2.75rem_minmax(0,1fr)] gap-3 sm:grid-cols-[3.25rem_minmax(0,1fr)] sm:gap-4">
             <div className="flex justify-center">
-              <span className="grid h-11 w-11 place-items-center rounded-full bg-sunken text-ink-soft ring-1 ring-line sm:h-12 sm:w-12">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sunken text-ink-soft ring-1 ring-line sm:h-12 sm:w-12">
                 <Zap className="h-5 w-5" aria-hidden="true" />
               </span>
             </div>
@@ -131,7 +147,7 @@ export function FeasibilityMap({
               </div>
               <div className="mt-3 space-y-3">
                 {unlinked.map((issue) => (
-                  <IssueDetail key={issue.id} issue={issue} />
+                  <IssueDetail key={issue.id} issue={issue} onFindSupport={onFindSupport} />
                 ))}
               </div>
             </div>
@@ -151,8 +167,8 @@ export function FeasibilityMap({
       )}
 
       <p className="mt-4 text-sm text-ink-faint">
-        This only reflects what you shared. It is not a medical risk score. If a step looks different from your
-        instructions, trust your care team.
+        This only reflects what you shared — it isn&apos;t a medical risk score or a judgment about your plan. If a
+        step looks different from your instructions, trust your care team.
       </p>
     </section>
   );
@@ -169,6 +185,7 @@ function StepNode({
   missing,
   explored,
   onExplore,
+  onFindSupport,
 }: {
   step: CarePlanStep;
   index: number;
@@ -180,17 +197,27 @@ function StepNode({
   missing: MissingInfo[];
   explored: Set<string>;
   onExplore: (issueId: string) => void;
+  onFindSupport: (category: CategoryId | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const m = STATUS_META[step.status];
   const hasDetail = issues.length > 0 || step.isAmbiguous || missing.length > 0;
-  // Offer "What would help?" only where a concern first appears, to avoid repeating it.
+  // Offer "What would help?" only at a concern's primary step, to avoid repeating it.
   const explorable = issues.find((i) => i.supportConditions.length > 0 && firstStepFor(i.id) === index);
   const allExplored = !!explorable && explored.has(explorable.id);
+  // Support links only at the concern's primary step AND only when the directory has listings for it (no dead ends).
+  const supportCategories = [
+    ...new Set(issues.filter((i) => firstStepFor(i.id) === index && hasLocalSupport(i.category)).map((i) => i.category)),
+  ];
+  const supportLabel =
+    supportCategories.length === 1 ? (SUPPORT_TOPICS[supportCategories[0]]?.cta ?? "Find support near me") : "Find support near me";
   const detailId = `${step.id}-detail`;
 
   return (
-    <li id={`step-${step.id}`} className="relative grid scroll-mt-6 grid-cols-[2.75rem_1fr] gap-3 pb-5 sm:grid-cols-[3.25rem_1fr] sm:gap-4">
+    <li
+      id={`step-${step.id}`}
+      className="relative grid scroll-mt-6 grid-cols-[2.75rem_minmax(0,1fr)] gap-3 pb-5 sm:grid-cols-[3.25rem_minmax(0,1fr)] sm:gap-4"
+    >
       {/* Path rail + node */}
       <div className="relative flex justify-center">
         {!last && (
@@ -200,7 +227,8 @@ function StepNode({
           />
         )}
         <span
-          className={`relative grid h-11 w-11 place-items-center rounded-full text-lg font-extrabold ring-2 sm:h-12 sm:w-12 ${NODE[step.status]}`}
+          data-circle
+          className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-lg font-extrabold ring-2 sm:h-12 sm:w-12 ${NODE[step.status]}`}
           aria-hidden="true"
         >
           {step.status === "workable" ? <Check className="h-5 w-5" strokeWidth={3} /> : index + 1}
@@ -218,7 +246,7 @@ function StepNode({
           <span className={`h-2 w-2 rounded-full ${m.dot}`} aria-hidden="true" />
           {m.label}
         </p>
-        <h3 className="mt-1 text-lg font-bold leading-snug sm:text-xl">{step.action}</h3>
+        <h3 className="mt-1 text-lg font-bold leading-snug [overflow-wrap:anywhere] sm:text-xl">{step.action}</h3>
 
         {/* Chips */}
         {(issues.length > 0 || step.isAmbiguous) && (
@@ -256,7 +284,7 @@ function StepNode({
         ))}
 
         {/* Actions */}
-        {(hasDetail || explorable) && (
+        {(hasDetail || explorable || supportCategories.length > 0) && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             {explorable && (
               <button
@@ -271,6 +299,17 @@ function StepNode({
                 {allExplored ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
                 {allExplored ? "Ideas picked" : "What would help?"}
                 {!allExplored && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
+              </button>
+            )}
+            {supportCategories.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onFindSupport(supportCategories.length === 1 ? supportCategories[0] : null)}
+                className="order-last inline-flex min-h-11 w-full items-center gap-2 rounded-2xl bg-talk-bg px-3.5 py-2 text-left text-sm font-bold text-talk-ink ring-1 ring-talk-line transition hover:brightness-[0.97] active:scale-[0.99] sm:order-none sm:w-auto sm:rounded-full"
+              >
+                <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="flex-1">{supportLabel}</span>
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </button>
             )}
             {hasDetail && (
@@ -293,12 +332,12 @@ function StepNode({
           <div id={detailId} hidden={!open} className="mt-3 space-y-3 border-t border-line pt-3">
             {issues.map((issue) => {
               const first = firstStepFor(issue.id);
-              return first < index ? (
+              return first !== index ? (
                 <p key={issue.id} className="text-[0.95rem] text-ink-soft">
                   <span className="font-semibold text-ink">{issue.title}</span> — see step {first + 1}.
                 </p>
               ) : (
-                <IssueDetail key={issue.id} issue={issue} />
+                <IssueDetail key={issue.id} issue={issue} onFindSupport={onFindSupport} />
               );
             })}
             {(step.clarificationNote || missing.length > 0) && (
@@ -320,7 +359,14 @@ function StepNode({
   );
 }
 
-function IssueDetail({ issue }: { issue: FeasibilityIssue }) {
+function IssueDetail({
+  issue,
+  onFindSupport,
+}: {
+  issue: FeasibilityIssue;
+  onFindSupport: (category: CategoryId | null) => void;
+}) {
+  const topic = hasLocalSupport(issue.category) ? SUPPORT_TOPICS[issue.category] : undefined;
   const label =
     issue.evidenceSource === "patient_text"
       ? "You said"
@@ -344,6 +390,15 @@ function IssueDetail({ issue }: { issue: FeasibilityIssue }) {
         </p>
       )}
       <p className="mt-1.5 text-[0.95rem] leading-relaxed text-ink-soft">{issue.whyItMayMatter}</p>
+      {topic && (
+        <button
+          type="button"
+          onClick={() => onFindSupport(issue.category)}
+          className="mt-1.5 inline-flex min-h-11 items-center gap-1 text-[0.95rem] font-semibold text-talk-ink underline underline-offset-4 hover:no-underline"
+        >
+          {topic.cta} →
+        </button>
+      )}
     </div>
   );
 }

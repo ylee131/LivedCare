@@ -188,3 +188,50 @@ export const CONFIDENCE_IDS = CONFIDENCE_OPTIONS.map((c) => c.id) as [
 export function confidenceLabel(id: string | null | undefined): string | undefined {
   return CONFIDENCE_OPTIONS.find((c) => c.id === id)?.label;
 }
+
+/**
+ * Role-specific descriptions for "People who may be able to help".
+ * Fixed, cautious wording ("may help"); never implies every clinic has every role.
+ */
+export const ROLE_DESCRIPTIONS: Record<string, string> = {
+  Pharmacist:
+    "May help explain medication instructions, pharmacy access, generic options, or medication-cost questions.",
+  "Financial counselor":
+    "May help you understand healthcare costs, financial assistance, or insurance-related cost questions.",
+  "Patient navigator": "May help coordinate your care and connect you with services or resources.",
+  "Insurance representative": "May help explain what your insurance plan covers and what you may owe.",
+  "Social worker":
+    "May help with social or practical concerns such as transportation, food, housing, caregiving, or other support.",
+  "Community health worker":
+    "May help you find local services and connect your care plan with community resources.",
+  "Scheduling team": "May help find appointment times or visit types (like video visits) your clinic offers.",
+  Nurse: "May help go over your instructions, answer questions about your plan, and point you to the right person.",
+  Physician: "May help explain your care plan and talk through options with you.",
+  "Interpreter services / language access team":
+    "May help you talk with your care team and get information in your preferred language.",
+  "Dietitian (when your care team thinks it fits)":
+    "May help plan food changes that fit your budget, culture, and daily life.",
+};
+
+export function roleDescription(role: string): string {
+  return ROLE_DESCRIPTIONS[role] ?? "May be able to help with this. Ask your care team.";
+}
+
+/**
+ * Patient-facing wording for resource groups and contextual "find support" links.
+ * Wording only: whether a link is shown at all is decided by
+ * `hasLocalSupport()` in `resources/coverage.ts` (deterministic directory data).
+ */
+export const SUPPORT_TOPICS: Partial<Record<CategoryId, { group: string; cta: string }>> = {
+  transportation: { group: "Help getting to appointments", cta: "Find transportation support near me" },
+  medication_cost: { group: "Help with medication costs", cta: "Find cost-support resources" },
+  insurance: { group: "Help with insurance and coverage", cta: "Find insurance help" },
+  equipment_cost: { group: "Help with equipment or supplies", cta: "Find supply-cost support" },
+  food_diet: { group: "Help with food", cta: "Find food support near me" },
+  caregiving: { group: "Help with childcare or caregiving", cta: "Find caregiving support" },
+  housing: { group: "Help with housing", cta: "Find housing support" },
+  accessibility: { group: "Help with accessibility", cta: "Find accessibility support" },
+  support_at_home: { group: "Support at home", cta: "Find support at home" },
+  work_schedule: { group: "Help with work and scheduling", cta: "Find work-related support" },
+  other: { group: "Other support", cta: "Find support near me" },
+};

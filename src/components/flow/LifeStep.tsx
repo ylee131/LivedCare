@@ -11,6 +11,8 @@ import { Progress } from "../ui/Progress";
 import type { FlowError, FlowInput } from "./CheckFlow";
 import { IdentifyingInfoWarning, StickyActions, TextArea } from "./shared";
 
+export const LIFE_INPUT_ID = "life-context-input";
+
 export function LifeStep({
   input,
   onChange,
@@ -62,13 +64,14 @@ export function LifeStep({
 
       <div className="mt-6">
         <TextArea
-          id={`${id}-life`}
+          id={LIFE_INPUT_ID}
           label="In your own words (optional)"
           value={input.lifeContext}
           onChange={(lifeContext) => onChange({ lifeContext })}
           maxLength={MAX_CONTEXT_CHARS}
           placeholder="I work two hourly jobs and have trouble taking weekdays off. I don't have a car, and I'm worried about how much the medication will cost."
           rows={5}
+          reminder={{ title: "Describe your situation without names, addresses, or contact details.", compact: true }}
         />
         <IdentifyingInfoWarning text={input.lifeContext} />
       </div>
@@ -119,7 +122,7 @@ export function LifeStep({
         </Button>
         <Button onClick={onSubmit} className="whitespace-nowrap !px-5">
           <Sparkles className="hidden h-5 w-5 min-[400px]:block" aria-hidden="true" />
-          Stress-test my care plan
+          Prepare my Care Plan Check
         </Button>
       </StickyActions>
     </section>

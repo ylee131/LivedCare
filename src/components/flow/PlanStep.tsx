@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Lightbulb, ShieldCheck } from "lucide-react";
+import { ArrowRight, ChevronDown, Lightbulb } from "lucide-react";
 import { useId, useState } from "react";
 import { DEMO_CASES } from "@/lib/examples";
 import { MAX_PLAN_CHARS } from "@/lib/schema";
 import { Button } from "../ui/Button";
 import { Progress } from "../ui/Progress";
 import { IdentifyingInfoWarning, StickyActions, TextArea } from "./shared";
+
+export const PLAN_INPUT_ID = "care-plan-input";
 
 export function PlanStep({
   value,
@@ -22,6 +24,7 @@ export function PlanStep({
   loadedExample: string | null;
 }) {
   const [showExamples, setShowExamples] = useState(false);
+  // Fixed id so the identifier check can return focus here and highlight what it found.
   const id = useId();
   const canContinue = value.trim().length >= 10;
 
@@ -32,7 +35,8 @@ export function PlanStep({
         What did your care team recommend?
       </h1>
       <p className="mt-3 text-lg leading-relaxed text-ink-soft">
-        Paste your instructions or describe them in your own words. You do not need to use medical language.
+        Paste your instructions or describe them in your own words. You don&apos;t need medical language. LivedCare
+        won&apos;t change your plan — it helps you prepare to talk about it.
       </p>
 
       {loadedExample && (
@@ -46,13 +50,17 @@ export function PlanStep({
 
       <div className="mt-6">
         <TextArea
-          id={`${id}-plan`}
+          id={PLAN_INPUT_ID}
           label="Your care plan"
           value={value}
           onChange={onChange}
           maxLength={MAX_PLAN_CHARS}
           placeholder="Start my new medication once a day, check my blood pressure at home, reduce salt in my diet, and come back to the clinic in two weeks."
           rows={7}
+          reminder={{
+            title: "Please remove identifying information before pasting.",
+            body: "Do not include names, dates of birth, addresses, phone numbers, emails, medical record numbers, or other details that could identify you.",
+          }}
         />
         <IdentifyingInfoWarning text={value} />
       </div>
@@ -88,11 +96,6 @@ export function PlanStep({
           </ul>
         )}
       </div>
-
-      <p className="mt-6 flex items-start gap-2 text-[0.95rem] text-ink-soft">
-        <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
-        Please leave out your name and other identifying information.
-      </p>
 
       <StickyActions>
         <Button onClick={onContinue} disabled={!canContinue} >

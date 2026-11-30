@@ -1,13 +1,23 @@
 /**
  * Lightweight identifying-information detection.
  *
- * Used twice:
- *  - in the browser, to gently warn the patient before they continue;
- *  - on the server, to redact anything that slipped through BEFORE text is
- *    sent to the model.
+ * Layers of protection, in order:
+ *  1. Instructions: patients are told (landing page, "Before you continue",
+ *     and next to every text box) to use only synthetic or de-identified
+ *     information. This is the PRIMARY protection.
+ *  2. Browser, live: a gentle note under a text box while typing.
+ *  3. Browser, before sending: submission pauses and the patient is asked to
+ *     review if a pattern is found (see `IdentifierCheck`). Nothing is sent
+ *     until they choose what to do.
+ *  4. Server: anything matching these patterns is replaced with "[removed]"
+ *     BEFORE text is sent to the model.
  *
- * This is a safety net, not a guarantee. The primary protection is asking
- * people not to enter identifying information.
+ * IMPORTANT: these patterns are an ADDITIONAL SAFEGUARD ONLY. They catch
+ * obvious formats (emails, US phone numbers, SSNs, numeric dates, labeled
+ * record/ID numbers, common street-address formats, "my name is …"). They
+ * CANNOT detect every form of identifying information — e.g. most names,
+ * unusual formats, rare conditions, or combinations of details. User-facing
+ * copy must never claim otherwise.
  */
 
 interface Detector {
@@ -72,4 +82,16 @@ export function redactIdentifyingInfo(text: string): { text: string; count: numb
     });
   }
   return { text: out, count };
+}
+
+/** Location of the first likely identifier, so the editor can highlight it. */
+export function firstIdentifierMatch(text: string): { start: number; end: number; label: string } | null {
+  let best: { start: number; end: number; label: string } | null = null;
+  for (const d of DETECTORS) {
+    d.pattern.lastIndex = 0;
+    const m = d.pattern.exec(text);
+    d.pattern.lastIndex = 0;
+    if (m && (!best || m.index < best.start)) best = { start: m.index, end: m.index + m[0].length, label: d.label };
+  }
+  return best;
 }

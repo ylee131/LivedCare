@@ -1,5 +1,6 @@
 import { CATEGORY_IDS, type CategoryId } from "../categories";
 import { nycBenefitsPlatformProvider, nycOpenDataProvider } from "./nyc-open-data";
+import { CLINIC_HANDLED } from "./coverage";
 import { boroughForZip } from "./nyc-zip";
 import { FALLBACK_211 } from "./fallback";
 import type { Resource, ResourceProvider, ResourceSearchResult } from "./types";
@@ -15,8 +16,6 @@ import { verifiedLocalProvider } from "./verified-local";
 
 export const PROVIDERS: ResourceProvider[] = [nycOpenDataProvider, nycBenefitsPlatformProvider, verifiedLocalProvider];
 
-/** Categories where the right help is usually inside the clinic, not a community program. */
-const CLINIC_HANDLED: CategoryId[] = ["understanding_instructions", "language_communication", "technology_telehealth"];
 
 
 export { FALLBACK_211 };

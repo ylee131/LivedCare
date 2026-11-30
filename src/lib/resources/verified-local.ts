@@ -47,7 +47,7 @@ export const LOCAL_RESOURCES: Resource[] = [
     id: "ny-state-of-health",
     name: "NY State of Health",
     description: "New York State's official health plan marketplace, where people can compare and apply for health insurance.",
-    categories: ["insurance", "medication_cost", "equipment_cost"],
+    categories: ["insurance", "medication_cost"],
     howToStart: "Visit the website to compare plans or find free help applying.",
     url: "https://nystateofhealth.ny.gov/",
     coverage: "citywide",

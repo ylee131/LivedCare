@@ -1,29 +1,56 @@
 "use client";
 
 import { ExternalLink, Loader2, MapPin, Phone, ShieldCheck } from "lucide-react";
-import { useId, useState } from "react";
-import { CATEGORIES, type CategoryId } from "@/lib/categories";
-import type { Resource, ResourceSearchResult } from "@/lib/resources/types";
+import { useEffect, useId, useRef, useState } from "react";
+import { CATEGORIES, SUPPORT_TOPICS, type CategoryId } from "@/lib/categories";
+import { CLINIC_HANDLED } from "@/lib/resources/coverage";
 import { FALLBACK_211 } from "@/lib/resources/fallback";
+import type { Resource, ResourceSearchResult } from "@/lib/resources/types";
 import { Button } from "../ui/Button";
-import { Section } from "./sections";
+import { CATEGORY_ICON } from "./icons";
 
-const CLINIC_HANDLED = new Set(["understanding_instructions", "language_communication", "technology_telehealth"]);
+/** A request to bring "Find support near me" into view, optionally for one concern. */
+export interface SupportFocus {
+  category: CategoryId | null;
+  n: number;
+}
 
+/**
+ * "Find support near me".
+ *
+ * The AI only contributed the concern CATEGORIES. Every name, description and
+ * link below comes from the deterministic resource service (`/api/resources`).
+ */
 export function ResourcesSection({
   categories,
   result,
   onResult,
+  focus,
 }: {
-  categories: string[];
+  categories: CategoryId[];
   result: ResourceSearchResult | null;
   onResult: (r: ResourceSearchResult | null) => void;
+  focus: SupportFocus | null;
 }) {
   const id = useId();
+  const zipRef = useRef<HTMLInputElement>(null);
   const [zip, setZip] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const lookup = categories.filter((c) => !CLINIC_HANDLED.has(c));
+  const lookup = categories.filter((c) => !CLINIC_HANDLED.includes(c));
+  const clinic = categories.filter((c) => CLINIC_HANDLED.includes(c));
+  const highlighted = focus?.category ?? null;
+
+  // Bring the section (or the matching group) into view when a "Find support" link is used.
+  useEffect(() => {
+    if (!focus) return;
+    const group = result && focus.category ? document.getElementById(`support-${focus.category}`) : null;
+    (group ?? document.getElementById("resources"))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!result) {
+      const t = setTimeout(() => zipRef.current?.focus({ preventScroll: true }), 450);
+      return () => clearTimeout(t);
+    }
+  }, [focus, result]);
 
   async function search(e: React.FormEvent) {
     e.preventDefault();
@@ -50,109 +77,189 @@ export function ResourcesSection({
   }
 
   return (
-    <Section
+    <section
       id="resources"
-      icon={<MapPin className="h-5 w-5" aria-hidden="true" />}
-      title="Resources you may want to explore"
-      intro={
-        lookup.length > 0
-          ? "We can look for programs related to what you shared. Right now we have listings for New York City."
-          : undefined
-      }
+      aria-labelledby="resources-title"
+      className="-mx-5 scroll-mt-4 bg-gradient-to-b from-talk-bg/70 via-talk-bg/30 to-canvas px-5 py-8 sm:mx-0 sm:rounded-4xl sm:p-8 sm:ring-1 sm:ring-talk-line"
     >
+      <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-sm font-bold text-talk-ink ring-1 ring-talk-line">
+        <MapPin className="h-4 w-4" aria-hidden="true" />
+        Support near you
+      </p>
+      <h2 id="resources-title" className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+        Find support near me
+      </h2>
+      <p className="mt-2 text-[1.05rem] leading-relaxed text-ink-soft">
+        {lookup.length > 0
+          ? "Based on what you shared, we can look up programs that may help. Right now LivedCare has listings for New York City."
+          : "If you'd like help finding community or social services, a person at 211 can help."}
+      </p>
+
       {lookup.length > 0 && (
-        <form onSubmit={search} className="rounded-3xl bg-surface p-5 shadow-card ring-1 ring-line" noValidate>
-          <label htmlFor={`${id}-zip`} className="block font-bold">
-            ZIP code <span className="font-normal text-ink-faint">(optional)</span>
-          </label>
-          <p id={`${id}-zip-hint`} className="mt-1 text-[0.95rem] text-ink-soft">
-            Your ZIP code helps us find services available near you. We don&apos;t save it, and we never ask for your
-            street address.
-          </p>
-          <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-            <input
-              id={`${id}-zip`}
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={5}
-              value={zip}
-              onChange={(e) => setZip(e.target.value.replace(/\D/g, "").slice(0, 5))}
-              aria-describedby={`${id}-zip-hint${error ? ` ${id}-zip-err` : ""}`}
-              aria-invalid={!!error}
-              placeholder="e.g. 10458"
-              className="min-h-14 w-full rounded-2xl border-0 bg-canvas px-4 text-lg tracking-widest ring-1 ring-line-strong focus:outline-none focus:ring-[3px] focus:ring-brand-500 sm:max-w-44"
-            />
-            <Button type="submit" variant="secondary" disabled={loading}>
-              {loading ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : null}
-              {loading ? "Looking…" : "Find resources"}
-            </Button>
+        <>
+          <div className="mt-4">
+            <p className="text-sm font-bold text-ink-soft">We&apos;ll look for help with</p>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {lookup.map((c) => {
+                const Icon = CATEGORY_ICON[c];
+                const on = highlighted === c;
+                return (
+                  <li
+                    key={c}
+                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ring-1 transition ${
+                      on ? "bg-talk-dot text-white ring-talk-dot" : "bg-surface text-ink ring-line"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    {CATEGORIES[c].label}
+                  </li>
+                );
+              })}
+            </ul>
           </div>
-          {error && (
-            <p id={`${id}-zip-err`} role="alert" className="mt-2 font-semibold text-ask-ink">
-              {error}
+
+          <form onSubmit={search} className="mt-5 rounded-3xl bg-surface p-5 shadow-card ring-1 ring-line" noValidate>
+            <label htmlFor={`${id}-zip`} className="block font-bold">
+              ZIP code <span className="font-normal text-ink-faint">(optional)</span>
+            </label>
+            <p id={`${id}-zip-hint`} className="mt-1 text-[0.95rem] text-ink-soft">
+              Your ZIP code helps us find services available near you. It&apos;s used only for this lookup — it
+              isn&apos;t sent to the AI or stored by LivedCare. We never ask for a street address.
             </p>
-          )}
-        </form>
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+              <input
+                ref={zipRef}
+                id={`${id}-zip`}
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={5}
+                value={zip}
+                onChange={(e) => setZip(e.target.value.replace(/\D/g, "").slice(0, 5))}
+                aria-describedby={`${id}-zip-hint${error ? ` ${id}-zip-err` : ""}`}
+                aria-invalid={!!error}
+                placeholder="e.g. 10458"
+                className="min-h-14 w-full rounded-2xl border-0 bg-canvas px-4 text-lg tracking-widest ring-1 ring-line-strong focus:outline-none focus:ring-[3px] focus:ring-brand-500 sm:max-w-44"
+              />
+              <Button type="submit" disabled={loading}>
+                {loading ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <MapPin className="h-5 w-5" aria-hidden="true" />}
+                {loading ? "Looking…" : "Find support"}
+              </Button>
+            </div>
+            {error && (
+              <p id={`${id}-zip-err`} role="alert" className="mt-2 font-semibold text-ask-ink">
+                {error}
+              </p>
+            )}
+          </form>
+        </>
       )}
 
-      <div aria-live="polite">
-        {result && <ResourceResults result={result} />}
-      </div>
+      {clinic.length > 0 && (
+        <p className="mt-4 rounded-2xl bg-surface/80 px-4 py-3 text-[0.95rem] leading-relaxed text-ink-soft ring-1 ring-line">
+          For {clinic.map((c) => CATEGORIES[c].label.toLowerCase()).join(" and ")}, your clinic is usually the best place
+          to ask — see <a href="#help" className="font-semibold text-brand-700 underline underline-offset-4">People who may be able to help</a>.
+        </p>
+      )}
 
-      <Fallback211 />
-    </Section>
+      <div aria-live="polite">{result && <GroupedResults result={result} lookup={lookup} highlighted={highlighted} />}</div>
+
+      <TalkToAPerson />
+    </section>
   );
 }
 
-function ResourceResults({ result }: { result: ResourceSearchResult }) {
+function GroupedResults({
+  result,
+  lookup,
+  highlighted,
+}: {
+  result: ResourceSearchResult;
+  lookup: CategoryId[];
+  highlighted: CategoryId | null;
+}) {
   if (result.zipStatus === "outside_nyc") {
     return (
-      <p className="mt-4 rounded-2xl bg-sunken p-4 leading-relaxed text-ink-soft ring-1 ring-line">
+      <p className="mt-5 rounded-2xl bg-surface p-4 leading-relaxed text-ink-soft ring-1 ring-line">
         We don&apos;t have listings for that area yet. 211 (below) can help you find local services anywhere in the
         U.S.
       </p>
     );
   }
+
+  // Each listing appears once, under the first concern (in the patient's order) it relates to.
+  const groups = lookup.map((c) => ({ category: c, items: [] as Resource[] }));
+  for (const r of result.resources) {
+    const g = groups.find((x) => r.categories.includes(x.category));
+    if (g) g.items.push(r);
+  }
+  const shown = groups.filter((g) => g.items.length > 0);
+  const empty = groups.filter((g) => g.items.length === 0);
+
   return (
-    <div className="mt-5">
+    <div className="mt-6 space-y-6">
       {result.containsSampleData && (
-        <p className="mb-3 flex gap-2 rounded-2xl bg-ask-bg p-3.5 text-[0.95rem] leading-relaxed text-ask-ink ring-1 ring-ask-line">
+        <p className="flex gap-2 rounded-2xl bg-ask-bg p-3.5 text-[0.95rem] leading-relaxed text-ask-ink ring-1 ring-ask-line">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <span>
-            <strong>Sample listings.</strong> These point to official program websites, but the details haven&apos;t
-            been re-checked for this prototype. Please confirm on the official site.
+            <strong>Sample listings.</strong> These point to official program websites, but their details haven&apos;t
+            been re-checked by a person for this prototype. Please confirm on the official site.
           </span>
         </p>
       )}
-      {result.resources.length === 0 ? (
-        <p className="rounded-2xl bg-sunken p-4 text-ink-soft ring-1 ring-line">
-          We didn&apos;t find listings for what you shared in {result.borough}. 211 can help you look.
+
+      {shown.map((g) => {
+        const Icon = CATEGORY_ICON[g.category];
+        return (
+          <div key={g.category} id={`support-${g.category}`} className="scroll-mt-6">
+            <div className={`flex items-center gap-3 rounded-2xl ${highlighted === g.category ? "bg-surface/70 p-2 ring-2 ring-talk-dot/50" : ""}`}>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface text-talk-ink ring-1 ring-talk-line">
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-lg font-bold leading-snug">{SUPPORT_TOPICS[g.category]?.group ?? CATEGORIES[g.category].label}</h3>
+                <p className="text-sm text-ink-soft">Because you mentioned {CATEGORIES[g.category].label.toLowerCase()}</p>
+              </div>
+            </div>
+            <ul className="mt-3 space-y-3">
+              {g.items.map((r) => (
+                <ResourceCard key={r.id} r={r} />
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+
+      {empty.length > 0 && (
+        <p className="rounded-2xl bg-surface/80 px-4 py-3 text-[0.95rem] leading-relaxed text-ink-soft ring-1 ring-line">
+          We don&apos;t have listings yet for {empty.map((g) => CATEGORIES[g.category].label.toLowerCase()).join(", ")}.
+          A person at 211 can help you look.
         </p>
-      ) : (
-        <ul className="space-y-3">
-          {result.resources.map((r) => (
-            <ResourceCard key={r.id} r={r} />
-          ))}
-        </ul>
       )}
-      <p className="mt-3 text-sm leading-relaxed text-ink-faint">
-        Programs have their own rules about who can use them. We can&apos;t tell you whether you qualify.
+
+      <p className="text-sm leading-relaxed text-ink-faint">
+        Programs have their own rules about who can use them. LivedCare can&apos;t tell you whether you qualify.
       </p>
     </div>
   );
 }
 
+function sourceText(r: Resource): string {
+  if (r.verification === "verified") return `${r.providerLabel} · checked ${r.verifiedOn ?? ""}`.trim();
+  if (r.verification === "official_dataset") return `${r.providerLabel} (official city dataset)`;
+  return r.providerLabel;
+}
+
 function ResourceCard({ r }: { r: Resource }) {
   const badge =
     r.verification === "verified"
-      ? { text: `Checked ${r.verifiedOn ?? ""}`.trim(), cls: "bg-ok-bg text-ok-ink" }
+      ? { text: "Checked", cls: "bg-ok-bg text-ok-ink" }
       : r.verification === "official_dataset"
-        ? { text: r.providerLabel, cls: "bg-brand-50 text-brand-800" }
+        ? { text: "Official dataset", cls: "bg-brand-50 text-brand-800" }
         : { text: "Sample listing", cls: "bg-ask-bg text-ask-ink" };
   return (
     <li className="rounded-3xl bg-surface p-5 shadow-card ring-1 ring-line">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="text-lg font-bold leading-snug">{r.name}</h3>
+        <h4 className="text-lg font-bold leading-snug">{r.name}</h4>
         <span className={`rounded-lg px-2 py-0.5 text-xs font-bold ${badge.cls}`}>{badge.text}</span>
       </div>
       <p className="mt-1.5 leading-relaxed text-ink-soft">{r.description}</p>
@@ -160,34 +267,33 @@ function ResourceCard({ r }: { r: Resource }) {
         <span className="font-semibold">How to start: </span>
         {r.howToStart}
       </p>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <a
-          href={r.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-900"
-        >
-          Visit official website
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
-        <span className="text-sm text-ink-faint">
-          Related to: {r.categories.map((c) => CATEGORIES[c as CategoryId].short).join(", ")}
-        </span>
-      </div>
+      <a
+        href={r.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-2 inline-flex min-h-11 items-center gap-1.5 font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-900"
+      >
+        Visit official website
+        <ExternalLink className="h-4 w-4" aria-hidden="true" />
+        <span className="sr-only">(opens in a new tab)</span>
+      </a>
+      <p className="mt-1 text-xs text-ink-faint">Source: {sourceText(r)}</p>
     </li>
   );
 }
 
-function Fallback211() {
+function TalkToAPerson() {
   return (
-    <aside className="mt-5 flex gap-4 rounded-3xl bg-brand-50 p-5 ring-1 ring-brand-100">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-surface text-brand-700 ring-1 ring-brand-100">
-        <Phone className="h-5 w-5" aria-hidden="true" />
+    <aside aria-labelledby="talk-211" className="mt-6 flex gap-4 rounded-3xl bg-surface p-5 shadow-card ring-1 ring-brand-100 sm:p-6">
+      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+        <Phone className="h-6 w-6" aria-hidden="true" />
       </span>
-      <div>
-        <p className="font-bold text-brand-900">{FALLBACK_211.title}</p>
-        <p className="mt-1 leading-relaxed text-brand-900">{FALLBACK_211.body}</p>
+      <div className="min-w-0">
+        <p className="text-sm font-bold text-brand-700">{FALLBACK_211.title}</p>
+        <h3 id="talk-211" className="mt-0.5 text-xl font-bold">
+          Talk to a person
+        </h3>
+        <p className="mt-1 leading-relaxed text-ink-soft">{FALLBACK_211.body}</p>
         <a
           href={FALLBACK_211.url}
           target="_blank"

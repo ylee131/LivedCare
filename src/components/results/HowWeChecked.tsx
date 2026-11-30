@@ -9,13 +9,13 @@ export function HowWeChecked({ result }: { result: AnalysisResult }) {
     <details className="group mt-8 rounded-3xl bg-sunken/70 p-5 ring-1 ring-line print:hidden">
       <summary className="flex min-h-10 cursor-pointer list-none items-center gap-3 font-semibold">
         <ShieldCheck className="h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
-        <span className="flex-1">How we checked this</span>
+        <span className="flex-1">How LivedCare checked this</span>
         <span className="text-sm font-normal text-ink-faint group-open:hidden">Show</span>
       </summary>
       <div className="mt-4 space-y-3 text-[0.95rem] leading-relaxed text-ink-soft">
         <p>
-          An AI helped organize what you entered. Then a separate set of safety checks reviewed it before you saw
-          anything. Those checks make sure that:
+          AI helped organize what you entered. Before showing you the result, LivedCare ran separate safety checks
+          designed to keep the analysis grounded in your own words and your original care plan. They check that:
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>anything marked “You told us” matches your own words;</li>
@@ -24,6 +24,10 @@ export function HowWeChecked({ result }: { result: AnalysisResult }) {
           <li>care-plan steps match what you entered, without new doses or timing;</li>
           <li>resources come only from our listings, never from the AI.</li>
         </ul>
+        <p className="text-ink-faint">
+          These safeguards reduce known risks but cannot eliminate every possible AI error. They are not a clinical
+          review — your care team is the right place to check anything important.
+        </p>
         <p>
           {n === 0
             ? "For your plan, the checks didn't need to change anything."

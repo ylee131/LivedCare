@@ -2,10 +2,16 @@
 
 # LivedCare — guidance for coding sessions
 
-LivedCare is a patient-facing tool that helps people find where an existing care plan may conflict with their real life, and prepares them to raise those barriers with their care team.
+LivedCare is an AI-assisted discussion-preparation and patient-navigation prototype. It helps patients:
+- identify real-world barriers to carrying out an existing care plan;
+- organize those concerns into questions for their healthcare team;
+- identify people who may be able to help;
+- connect with local resources.
+
+It supports patient–clinician communication and shared decision-making. It does not replace clinical judgment.
 
 **Thesis:** a medically appropriate care plan is not necessarily a feasible care plan.
-**Goal:** help patients participate in care planning. It is NOT to make patients more "compliant", and NEVER to change treatment.
+**Goal:** a better-prepared patient who brings concerns BACK to a human (patient experience + AI organization → prepared patient → conversation with the care team → shared decision). It is NOT to make patients more "compliant", and NEVER to produce a revised treatment plan.
 
 ## Non-negotiable principles
 
@@ -19,7 +25,11 @@ LivedCare is a patient-facing tool that helps people find where an existing care
 4. **Resources are never AI-generated.** The model only names a *category* of concern. Names, URLs, phone numbers, addresses, and eligibility come only from `src/lib/resources/` providers. There is no AI fallback for resources. The fallback is 211.
 5. **People who may help are roles, not people**, from the fixed table in `src/lib/categories.ts`.
 6. **No risk scores.** Use only the three patient-friendly states: Looks workable / Worth discussing / Need more information.
-7. **Privacy.** No accounts, no database, no storage of submissions, no logging of patient text (log error *codes* only), no analytics on patient text. API keys are server-side env vars only. ZIP code is optional, asked only after barriers are identified, sent via POST, never stored. No street addresses.
+7. **Conversation, not conclusions.** Patient-facing copy frames everything as preparing for a conversation ("Questions to bring to your care team", "Your care team can help you decide what works for you"). Never say LivedCare solves, optimizes, or fixes a plan, decides whether a plan is appropriate, or tells someone to follow or reject a recommendation.
+8. **Privacy.** No accounts, no database, no storage of submissions, no logging of patient text (log error *codes* only), no analytics on patient text. API keys are server-side env vars only. ZIP code is optional, asked only after barriers are identified, sent via POST, never stored, and never sent to Anthropic. No street addresses.
+   - Privacy must stay visible IN the journey: the landing-page "Before you begin" card, the "Before you continue" intro, the reminders above text boxes, and the pre-submit identifier pause. Don't move these behind the Privacy page.
+   - The identifier checks are additional safeguards only. Never claim they catch everything.
+   - Only make privacy claims the implementation supports. Never claim "HIPAA compliant", "completely private", "never stored anywhere", or "deleted immediately". Name Anthropic as the AI processor. If you change logging, storage, or third-party calls, update `src/app/privacy/page.tsx` and the README.
 
 ## Architecture
 
@@ -31,7 +41,9 @@ LivedCare is a patient-facing tool that helps people find where an existing care
 - `src/lib/privacy.ts`: identifying-info detection (client warning) and redaction (server, before the model call).
 - `src/lib/resources/`: provider abstraction (`nyc-open-data` behind `NYC_OPEN_DATA_ENABLED`, a planned NYC Benefits Platform stub, curated `verified-local` listings), plus `service.ts` and the 211 fallback.
 - `src/app/api/analyze`, `src/app/api/resources`, `src/app/api/evaluation(/status)`: route handlers.
-- UI: `src/components/flow/*` (guided steps, state held in memory only) and `src/components/results/*` (Care Plan Check + printable summary).
+- `src/lib/question-priority.ts`: presentation-only split into "ask first" (3–5) and "more" questions. Never removes questions.
+- `src/lib/resources/coverage.ts`: decides deterministically whether a concern gets a "Find … support" link. A link appears only when the directory has listings, so there are no dead ends.
+- UI: `src/components/flow/*` (intro checkpoint, guided steps, pre-submit identifier check; state held in memory only) and `src/components/results/*` (Care Plan Check, next-step pathways, grouped resources, printable discussion guide).
 
 ## When changing things
 

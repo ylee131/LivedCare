@@ -102,6 +102,8 @@ body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  /* Very long words (pasted IDs, URLs) wrap instead of pushing the page sideways. */
+  overflow-wrap: break-word;
   font-feature-settings: "ss01";
   text-rendering: optimizeLegibility;
 }
@@ -111,6 +113,11 @@ body {
   outline: 3px solid var(--color-brand-500);
   outline-offset: 3px;
   border-radius: 12px;
+}
+
+/* Headings focused by script (tabindex="-1") for screen readers don't need a visible ring. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
 }
 
 ::selection {

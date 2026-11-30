@@ -35,7 +35,9 @@ export function SummarySheet({
 
   async function copy() {
     const lines = [
-      "Questions I want to ask my care team:",
+      "Questions to discuss with my care team",
+      "(LivedCare discussion guide — not medical advice)",
+      "",
       ...questions.map((q) => `☐ ${q.text}`),
       ...(note.trim() ? ["", "Something else I want my care team to know:", note.trim()] : []),
     ];
@@ -54,12 +56,22 @@ export function SummarySheet({
       aria-labelledby={`${id}-title`}
       className="mt-16 scroll-mt-6 rounded-4xl bg-surface p-5 shadow-lift ring-1 ring-line sm:p-8 print:mt-0 print:rounded-none print:p-0 print:shadow-none print:ring-0"
     >
-      <div className="flex items-center justify-between gap-3 border-b border-line pb-5">
+      <div className="mb-6 rounded-3xl bg-brand-50 p-5 ring-1 ring-brand-100 print:hidden">
+        <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Bring this to your next conversation</h2>
+        <p className="mt-1.5 text-[1.05rem] leading-relaxed text-brand-900/85">
+          Use this summary to show your care team what may be difficult and what you want to ask about.
+        </p>
+      </div>
+
+      <div className="flex items-start justify-between gap-3 border-b border-line pb-5">
         <div>
-          <p className="text-sm font-bold text-brand-700 print:text-ink-soft">Bring this to your next visit</p>
-          <h2 id={`${id}-title`} className="mt-0.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
+          <p className="inline-flex rounded-lg bg-ask-bg px-2.5 py-1 text-sm font-bold text-ask-ink ring-1 ring-ask-line print:bg-transparent print:px-0 print:ring-0">
+            Discussion guide — not medical advice
+          </p>
+          <h2 id={`${id}-title`} className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
             My Care Plan Questions
           </h2>
+          <p className="mt-1 text-[0.95rem] text-ink-soft">To discuss with my healthcare team.</p>
         </div>
         <LogoMark className="h-10 w-10 shrink-0" />
       </div>
@@ -131,7 +143,7 @@ export function SummarySheet({
       <SheetBlock title="Resources I may want to explore">
         {resources.length === 0 ? (
           <p className="text-ink-soft">
-            Not sure where to start? 211 can connect New Yorkers with community and social services (211.org).
+            Not sure which resource fits? 211 can help connect you with community and social services (211.org).
           </p>
         ) : (
           <ul className="space-y-1.5">
@@ -172,10 +184,15 @@ export function SummarySheet({
         </div>
       </SheetBlock>
 
-      <p className="mt-6 text-sm leading-relaxed text-ink-faint">
-        Made with LivedCare. This is not medical advice and does not change your treatment. Talk with your care team
-        before making any changes.
-      </p>
+      <div className="mt-6 rounded-2xl bg-sunken/70 px-4 py-3 ring-1 ring-line print:bg-transparent print:px-0 print:ring-0">
+        <p className="font-bold leading-relaxed">
+          Do not change your treatment based on this summary. Discuss concerns with your healthcare team.
+        </p>
+        <p className="mt-1 text-sm leading-relaxed text-ink-faint">
+          Made with LivedCare, a prototype that helps patients prepare for conversations with their care team. It does
+          not provide medical advice.
+        </p>
+      </div>
 
       <div className="mt-6 grid gap-2 border-t border-line pt-6 sm:grid-cols-2 print:hidden">
         <Button onClick={() => window.print()}>
@@ -206,7 +223,8 @@ export function SummarySheet({
           </Button>
         )}
         <p id={`${id}-pdf-hint`} className="text-sm text-ink-faint sm:col-span-2">
-          To save as a PDF, choose “Save as PDF” as the printer. Starting over clears everything — nothing is saved.
+          To save as a PDF, choose “Save as PDF” as the printer. A printed or saved copy is yours to keep private.
+          Starting over clears this page.
         </p>
       </div>
       <span className="sr-only" role="status" aria-live="polite">

@@ -4,6 +4,7 @@ import {
   Apple,
   CalendarDays,
   Check,
+  ChevronDown,
   Compass,
   HandCoins,
   HeartHandshake,
@@ -18,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { roleDescription } from "@/lib/categories";
 import type { PersonnelSuggestion } from "@/lib/schema";
 import type { ListedQuestion } from "./Results";
 
@@ -51,29 +53,78 @@ export function Section({
 }
 
 /* ------------------------------------------------------------------ */
-/* What should I ask?                                                   */
+/* Questions to bring to your care team                                 */
 /* ------------------------------------------------------------------ */
 
+function QuestionRow({
+  q,
+  included,
+  onToggle,
+}: {
+  q: ListedQuestion;
+  included: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <li className="animate-fade-up">
+      <label
+        className={`flex min-h-14 cursor-pointer items-start gap-3.5 rounded-2xl p-4 transition has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-500 ${
+          included
+            ? "border-2 border-transparent bg-surface shadow-card ring-1 ring-line"
+            : "border-2 border-dashed border-line-strong bg-transparent"
+        }`}
+      >
+        <input type="checkbox" checked={included} onChange={onToggle} className="sr-only" />
+        <span
+          className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg transition ${
+            included ? "bg-brand-700 text-white" : "bg-surface ring-2 ring-line-strong"
+          }`}
+          aria-hidden="true"
+        >
+          {included && <Check className="h-4 w-4" strokeWidth={3.5} />}
+        </span>
+        <span className={`min-w-0 flex-1 text-[1.05rem] leading-snug ${included ? "font-semibold text-ink" : "text-ink-soft"}`}>
+          {q.text}
+        </span>
+        {q.origin === "support" && (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 ring-1 ring-brand-100">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            Your idea
+          </span>
+        )}
+      </label>
+    </li>
+  );
+}
+
 export function QuestionsSection({
-  questions,
-  excluded,
+  first,
+  more,
+  isIncluded,
   onToggle,
   noBarriers,
 }: {
-  questions: ListedQuestion[];
-  excluded: Set<string>;
-  onToggle: (id: string) => void;
+  first: ListedQuestion[];
+  more: ListedQuestion[];
+  isIncluded: (q: ListedQuestion) => boolean;
+  onToggle: (q: ListedQuestion) => void;
   noBarriers: boolean;
 }) {
-  const kept = questions.filter((q) => !excluded.has(q.id)).length;
+  const total = first.length + more.length;
+  const kept = [...first, ...more].filter(isIncluded).length;
+  const moreKept = more.filter(isIncluded).length;
   return (
     <Section
       id="ask"
       icon={<MessageCircleQuestion className="h-5 w-5" aria-hidden="true" />}
-      title="Questions to ask"
-      intro={questions.length ? `${kept} ready for your summary. Tap one to leave it out.` : undefined}
+      title="Questions to bring to your care team"
+      intro={
+        total
+          ? `Checked questions go in your summary (${kept} now). Tap one to add or remove it.`
+          : undefined
+      }
     >
-      {questions.length === 0 ? (
+      {total === 0 ? (
         <div className="rounded-3xl bg-surface p-6 text-center ring-1 ring-line">
           <p className="text-lg font-semibold">No questions needed right now.</p>
           <p className="mx-auto mt-1 max-w-md leading-relaxed text-ink-soft">
@@ -83,44 +134,37 @@ export function QuestionsSection({
           </p>
         </div>
       ) : (
-        <fieldset>
-          <legend className="sr-only">Questions I want to ask</legend>
-          <ul className="space-y-2.5">
-            {questions.map((q) => {
-              const checked = !excluded.has(q.id);
-              return (
-                <li key={q.id} className="animate-fade-up">
-                  <label
-                    className={`flex min-h-14 cursor-pointer items-start gap-3.5 rounded-2xl p-4 transition has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-brand-500 ${
-                      checked
-                        ? "border-2 border-transparent bg-surface shadow-card ring-1 ring-line"
-                        : "border-2 border-dashed border-line-strong bg-transparent"
-                    }`}
-                  >
-                    <input type="checkbox" checked={checked} onChange={() => onToggle(q.id)} className="peer sr-only" />
-                    <span
-                      className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg transition ${
-                        checked ? "bg-brand-700 text-white" : "bg-surface ring-2 ring-line-strong"
-                      }`}
-                      aria-hidden="true"
-                    >
-                      {checked && <Check className="h-4 w-4" strokeWidth={3.5} />}
-                    </span>
-                    <span className={`flex-1 text-[1.05rem] leading-snug ${checked ? "font-semibold text-ink" : "text-ink-faint line-through"}`}>
-                      {q.text}
-                    </span>
-                    {q.origin === "support" && (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700 ring-1 ring-brand-100">
-                        <Sparkles className="h-3 w-3" aria-hidden="true" />
-                        Your idea
-                      </span>
-                    )}
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        </fieldset>
+        <div className="space-y-6">
+          <fieldset>
+            <legend className="text-lg font-bold">Questions I may want to ask first</legend>
+            <ul className="mt-3 space-y-2.5">
+              {first.map((q) => (
+                <QuestionRow key={q.id} q={q} included={isIncluded(q)} onToggle={() => onToggle(q)} />
+              ))}
+            </ul>
+          </fieldset>
+
+          {more.length > 0 && (
+            <details className="group rounded-3xl bg-sunken/60 ring-1 ring-line">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 py-3 font-bold">
+                <span className="flex-1">
+                  More questions I could ask
+                  <span className="ml-2 font-semibold text-ink-faint">({more.length})</span>
+                  {moreKept > 0 && <span className="sr-only">, {moreKept} in your summary</span>}
+                </span>
+                <ChevronDown className="h-5 w-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <fieldset className="px-3 pb-3 sm:px-4 sm:pb-4">
+                <legend className="sr-only">More questions I could ask</legend>
+                <ul className="space-y-2.5">
+                  {more.map((q) => (
+                    <QuestionRow key={q.id} q={q} included={isIncluded(q)} onToggle={() => onToggle(q)} />
+                  ))}
+                </ul>
+              </fieldset>
+            </details>
+          )}
+        </div>
       )}
     </Section>
   );
@@ -155,7 +199,7 @@ export function WhoCanHelp({ personnel }: { personnel: PersonnelSuggestion[] }) 
       title="People who may be able to help"
       intro="Not every clinic has every role. You can ask your care team who's right for you."
     >
-      <ul className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
         {personnel.map((p) => {
           const Icon = roleIcon(p.role);
           return (
@@ -165,8 +209,15 @@ export function WhoCanHelp({ personnel }: { personnel: PersonnelSuggestion[] }) 
               </span>
               <div className="min-w-0">
                 <p className="font-bold leading-snug">{p.role}</p>
-                <p className="mt-0.5 text-sm leading-snug text-ink-soft">{p.categories.join(" · ")}</p>
-                <p className="sr-only">{p.reasons[0]}</p>
+                <p className="mt-1 text-[0.95rem] leading-relaxed text-ink-soft">{roleDescription(p.role)}</p>
+                <p className="mt-2 flex flex-wrap gap-1.5">
+                  <span className="sr-only">Related to what you shared: </span>
+                  {p.categories.map((c) => (
+                    <span key={c} className="rounded-lg bg-sunken px-2 py-0.5 text-xs font-semibold text-ink-soft">
+                      {c}
+                    </span>
+                  ))}
+                </p>
               </div>
             </li>
           );

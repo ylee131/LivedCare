@@ -2,9 +2,32 @@
 
 **Make your care plan fit your life.**
 
-LivedCare is a patient-facing, AI-assisted prototype. It helps people see where a care plan may clash with their real life, and helps them bring those barriers to the right person before the barriers lead them to delay, give up on, or quietly change their care.
+LivedCare is an AI-assisted discussion-preparation and patient-navigation prototype. It helps patients:
+- identify real-world barriers to carrying out an existing care plan;
+- organize those concerns into questions for their healthcare team;
+- identify people who may be able to help;
+- connect with local resources.
+
+It is designed to support patient–clinician communication and shared decision-making, not to replace clinical judgment.
 
 > A medically appropriate care plan is not necessarily a feasible care plan.
+
+```
+Patient experience + AI organization → better-prepared patient → conversation with the care team → shared decision
+```
+not
+```
+Patient experience + AI → revised treatment plan
+```
+
+## Current prototype scope
+
+- **Data:** synthetic or de-identified information only. Not intended for protected health information (PHI), and not evaluated for HIPAA compliance.
+- **Clinical status:** not clinically validated. Not medical advice, and not a substitute for a healthcare professional.
+- **AI processing:** uses the Anthropic API (Claude).
+- **Storage:** no patient accounts, and no LivedCare database storing submissions.
+- **Safety:** deterministic guardrails check every model output after the model runs.
+- **Resources:** listings come from a separate, deterministic resource layer. The AI never generates them.
 
 ## Problem
 
@@ -29,19 +52,21 @@ The goal is **not** compliance. It is a patient who arrives at their next visit 
 
 ## What it does
 
-A calm, mobile-first, three-step guided flow (not a chatbot):
+A calm, mobile-first guided flow (not a chatbot):
 
-1. **Your care plan.** Paste instructions or describe them in plain words.
-2. **Your life.** Free text, optional "I want to think about this" topics, and a confidence check.
-3. **Your Care Plan Check:**
-   - **Plan at a glance:** discrete steps, with unclear ones labeled "worth clarifying".
-   - **Feasibility map:** each step marked *Looks workable* / *Worth discussing* / *Need more information*, with the patient's own words as evidence.
-   - **When things add up:** compounding barriers, e.g. no car + no weekday time off → the two-week follow-up.
-   - **What would make this workable?** Pick logistical options (evening visit, video visit, ride help…) and they become questions.
-   - **What should I ask?** 3–6 grounded questions.
-   - **People who may be able to help:** roles, not specific people.
-   - **Resources:** optional ZIP code, then listings from the resource service, plus 211.
-   - **My Care Plan Questions:** a print-friendly summary with Print, Save as PDF, Copy questions, and Start over.
+0. **Before you continue.** A short orientation, shown once per browser tab, covering three things: keep it de-identified, use it to prepare rather than replace care, and your text is processed by Anthropic's API. It is not legal or HIPAA consent.
+1. **Your care plan.** Paste instructions or describe them in plain words. A privacy reminder sits right above the text box.
+2. **Your life.** Free text, optional "I want to think about this" topics, and a confidence check. If the text looks like it contains an email, phone number, ID number, address and so on, submission **pauses** so the patient can edit. Nothing is sent automatically.
+3. **Your Care Plan Check**, presented as *a conversation guide, not a new care plan*:
+   - **Plan at a glance** plus the reminder "This is a conversation guide, not a new care plan."
+   - **Feasibility map:** each step marked *Looks workable* / *Worth discussing* / *Need more information*. Concern chips are solid for "You told us" and dashed for "Worth asking", details sit behind a "Why?" toggle, and combined barriers ("these add up") are shown inline. A step gets a "Find … support near me" link only where the resource directory has listings for that concern.
+   - **Your next steps:** three equal pathways. *Ask my care team*, *Find the right person*, *Find support near me*.
+   - **What would make this workable?** An interactive, one-concern-at-a-time explorer. The options picked become questions.
+   - **Questions to bring to your care team:** 3–5 under "Questions I may want to ask first". The rest are under a collapsed "More questions I could ask". Every question can be included in or left out of the summary.
+   - **People who may be able to help:** role-specific, cautious descriptions ("may help…").
+   - **Find support near me:** optional ZIP code. Listings are grouped by the patient's own concerns (e.g. "Help getting to appointments"), each shows its source, and a "Talk to a person" 211 card is always visible.
+   - **Bring this to your next conversation:** a printable summary labeled *Discussion guide — not medical advice*, ending with "Do not change your treatment based on this summary."
+   - **How LivedCare checked this:** what the safety layer did, and its limits.
 
 Also included: `/evaluation` (testing dashboard) and `/privacy`.
 
@@ -96,12 +121,38 @@ Key files: `src/lib/schema.ts`, `prompt.ts`, `analyze.ts`, `guardrails.ts`, `pri
 
 ## Privacy
 
-There are no accounts, no database, and no stored submissions. Patient text is never logged; only error codes are. There are no analytics. Identifying details are redacted before the model call. ZIP code is optional and never stored, and street addresses are never requested. API keys live only in server environment variables. **This prototype is not intended for protected health information.**
+Privacy is surfaced in five places in the journey:
+1. The "Before you begin" card next to the landing-page button.
+2. The "Before you continue" screen.
+3. A reminder above each text box.
+4. A pause before anything is sent.
+5. `/privacy`.
+
+What happens to patient text:
+
+| Where | What happens |
+| --- | --- |
+| Browser | Held in the tab's memory (React state). A pattern check pauses submission if something looks identifying. The only browser storage is a sessionStorage flag noting that the intro was seen. |
+| LivedCare server | Received over HTTPS. Pattern-based redaction replaces matches with `[removed]`. Text is not written to a database or logs; only error codes are logged. |
+| Anthropic API | Processes the redacted text, chosen topics and confidence answer. Retention follows Anthropic's policies and the operator's agreement, not LivedCare. Anthropic never receives the ZIP code. |
+| Back to browser | The guarded result is returned and held in memory. Print, PDF and copy happen on the device. |
+
+Other details:
+- **Rate limiting:** a temporary, in-memory counter keyed by a hashed network address.
+- **Hosting:** the platform may keep standard request logs.
+- **Analytics:** none.
+- **API keys:** server environment variables only.
+
+The identifier checks (browser pause and server redaction) are **additional safeguards only**. They catch common formats (emails, US phone numbers, SSNs, numeric dates, labeled record or ID numbers, common street addresses, "my name is …"). They cannot detect every form of identifying information.
+
+LivedCare does **not** claim to be HIPAA compliant, "completely private", never stored anywhere, or deleted immediately.
 
 ## Limitations
 
+- **Not for real patient data yet.** This is a prototype for synthetic or de-identified information.
+
 - **Resource data is sample data in this build.** The curated NYC listings point to official program websites but have not been re-verified by a person. The build environment had no internet access. They are labeled "Sample listing" in the UI. The NYC Open Data provider is implemented but **disabled by default** until its dataset id and field names are confirmed against data.cityofnewyork.us.
-- Resource listings are NYC-only. Everywhere else, users get the 211 fallback.
+- Resource listings are NYC-only, and some concern types (e.g. equipment or supplies, work scheduling) have no listings yet. Those concerns get no "find support" link; the patient is pointed to 211. Outside NYC, users get the 211 fallback.
 - The guardrails are rule-based. They catch clear failures, not every subtle one, and are tuned for English.
 - Evaluation cases are synthetic and few. Live results vary run to run and should be tracked over time.
 - The rate limiter is in-memory (per server instance).

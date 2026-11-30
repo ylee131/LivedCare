@@ -56,9 +56,9 @@ export function QuestionTray({ count, heroId }: { count: number; heroId: string 
       <a
         href="#ask"
         tabIndex={show ? 0 : -1}
-        className={`pointer-events-auto inline-flex min-h-12 items-center gap-2.5 rounded-full bg-ink py-2 pl-2.5 pr-5 font-semibold text-white shadow-lift transition-transform ${
-          bump ? "scale-105" : "scale-100"
-        }`}
+        className={`inline-flex min-h-12 items-center gap-2.5 rounded-full bg-ink py-2 pl-2.5 pr-5 font-semibold text-white shadow-lift transition-transform ${
+          show ? "pointer-events-auto" : "pointer-events-none"
+        } ${bump ? "scale-105" : "scale-100"}`}
       >
         <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-500">
           <NotebookPen className="h-4 w-4" aria-hidden="true" />

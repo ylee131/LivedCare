@@ -4,13 +4,16 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChipId, ConfidenceId } from "@/lib/categories";
 import { DEMO_CASES } from "@/lib/examples";
+import { detectIdentifyingInfo, firstIdentifierMatch, type PiiFinding } from "@/lib/privacy";
 import type { AnalysisResult } from "@/lib/schema";
 import { Results } from "../results/Results";
-import { LifeStep } from "./LifeStep";
+import { IdentifierCheck } from "./IdentifierCheck";
+import { IntroCheckpoint } from "./IntroCheckpoint";
+import { LIFE_INPUT_ID, LifeStep } from "./LifeStep";
 import { LoadingState } from "./LoadingState";
-import { PlanStep } from "./PlanStep";
+import { PLAN_INPUT_ID, PlanStep } from "./PlanStep";
 
-export type Phase = "plan" | "life" | "loading" | "results";
+export type Phase = "intro" | "plan" | "life" | "loading" | "results";
 
 export interface FlowInput {
   carePlan: string;
@@ -27,22 +30,54 @@ export interface FlowError {
 }
 
 /**
- * The whole patient journey lives in browser memory only.
- * Nothing is written to storage; refreshing the page clears it.
+ * Remembers ONLY that the "Before you continue" screen was seen, for this
+ * browser tab (sessionStorage). No patient text is ever written to storage.
+ */
+const INTRO_KEY = "livedcare:intro-seen";
+function introSeen(): boolean {
+  try {
+    return window.sessionStorage.getItem(INTRO_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function markIntroSeen() {
+  try {
+    window.sessionStorage.setItem(INTRO_KEY, "1");
+  } catch {
+    /* storage unavailable: the intro will simply show again next time */
+  }
+}
+
+type Field = "plan" | "life";
+const FIELD_INPUT: Record<Field, string> = { plan: PLAN_INPUT_ID, life: LIFE_INPUT_ID };
+
+interface PendingCheck {
+  findings: PiiFinding[];
+  field: Field;
+  proceed: () => void;
+}
+
+/**
+ * The patient journey. What the patient types lives only in this component's
+ * memory (React state) until they ask for their Care Plan Check; refreshing or
+ * starting over clears it.
  */
 export function CheckFlow() {
   const params = useSearchParams();
-  const [phase, setPhase] = useState<Phase>("plan");
+  const [phase, setPhase] = useState<Phase | null>(null);
   const [input, setInput] = useState<FlowInput>(EMPTY);
   const [loadedExample, setLoadedExample] = useState<string | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<FlowError | null>(null);
+  const [check, setCheck] = useState<PendingCheck | null>(null);
+  const [focusField, setFocusField] = useState<{ field: Field; n: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const appliedParam = useRef(false);
+  const started = useRef(false);
 
-  const loadExample = useCallback((id: string) => {
+  const applyExample = useCallback((id: string) => {
     const demo = DEMO_CASES.find((d) => d.id === id);
-    if (!demo) return;
+    if (!demo) return false;
     setInput({
       carePlan: demo.input.carePlan,
       lifeContext: demo.input.lifeContext,
@@ -51,27 +86,75 @@ export function CheckFlow() {
     });
     setLoadedExample(demo.title);
     setError(null);
-    setPhase("plan");
+    return true;
   }, []);
 
+  const loadExample = useCallback(
+    (id: string) => {
+      if (applyExample(id)) setPhase("plan");
+    },
+    [applyExample],
+  );
+
+  // First render: decide between the intro checkpoint and Step 1, and apply ?example=.
   useEffect(() => {
-    if (appliedParam.current) return;
+    if (started.current) return;
+    started.current = true;
     // The statically prerendered shell may hydrate before search params are available.
     const ex = params.get("example") ?? new URLSearchParams(window.location.search).get("example");
-    if (!ex) return;
-    appliedParam.current = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time prefill from the URL
-    loadExample(ex);
-  }, [params, loadExample]);
+    // One-time setup that depends on the URL and browser storage, which aren't available during prerender.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (ex) applyExample(ex);
+    setPhase(introSeen() ? "plan" : "intro");
+  }, [params, applyExample]);
 
   // Move focus and scroll to the top of each new screen (keyboard + screen reader friendly).
   const headingRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (!phase) return;
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
     headingRef.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
   }, [phase]);
 
+  // After "Go back and edit": focus the text box and highlight the first match.
+  useEffect(() => {
+    if (!focusField) return;
+    const el = document.getElementById(FIELD_INPUT[focusField.field]) as HTMLTextAreaElement | null;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    const m = firstIdentifierMatch(el.value);
+    if (m) el.setSelectionRange(m.start, m.end);
+    el.scrollIntoView({ block: "center" });
+  }, [focusField, phase]);
+
   const update = (patch: Partial<FlowInput>) => setInput((prev) => ({ ...prev, ...patch }));
+
+  /**
+   * Browser-side identifier check BEFORE anything leaves the page.
+   * If something looks identifying, pause and let the patient decide.
+   * (Server-side redaction still runs afterwards as a second layer.)
+   */
+  function checkThen(fields: Field[], proceed: () => void) {
+    const text = { plan: input.carePlan, life: input.lifeContext };
+    const hits = fields.map((f) => ({ field: f, findings: detectIdentifyingInfo(text[f]) })).filter((h) => h.findings.length);
+    if (hits.length === 0) return proceed();
+    const findings = [...new Map(hits.flatMap((h) => h.findings).map((f) => [f.kind, f])).values()];
+    setCheck({ findings, field: hits[0].field, proceed });
+  }
+
+  function editAfterCheck() {
+    if (!check) return;
+    const field = check.field;
+    setCheck(null);
+    if (field === "plan" && phase !== "plan") setPhase("plan");
+    setFocusField((prev) => ({ field, n: (prev?.n ?? 0) + 1 }));
+  }
+
+  function proceedAfterCheck() {
+    const next = check?.proceed;
+    setCheck(null);
+    next?.();
+  }
 
   async function submit() {
     setError(null);
@@ -79,7 +162,7 @@ export function CheckFlow() {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    const started = Date.now();
+    const startedAt = Date.now();
     try {
       const res = await fetch("/api/analyze", {
         method: "POST",
@@ -89,7 +172,7 @@ export function CheckFlow() {
       });
       const data = await res.json().catch(() => null);
       // Keep the calm loading screen up briefly so the page doesn't flash.
-      const wait = Math.max(0, 900 - (Date.now() - started));
+      const wait = Math.max(0, 900 - (Date.now() - startedAt));
       await new Promise((r) => setTimeout(r, wait));
       if (!res.ok || !data) {
         setError({ message: data?.error ?? "Something went wrong. Please try again.", code: data?.code });
@@ -116,11 +199,20 @@ export function CheckFlow() {
 
   return (
     <div ref={headingRef} className="mx-auto w-full max-w-3xl px-5 pb-16 pt-2 sm:px-8 sm:pt-6 print:max-w-none print:p-0">
+      {phase === null && <div className="min-h-[60vh]" aria-busy="true" />}
+      {phase === "intro" && (
+        <IntroCheckpoint
+          onContinue={() => {
+            markIntroSeen();
+            setPhase("plan");
+          }}
+        />
+      )}
       {phase === "plan" && (
         <PlanStep
           value={input.carePlan}
           onChange={(carePlan) => update({ carePlan })}
-          onContinue={() => setPhase("life")}
+          onContinue={() => checkThen(["plan"], () => setPhase("life"))}
           onExample={loadExample}
           loadedExample={loadedExample}
         />
@@ -130,13 +222,14 @@ export function CheckFlow() {
           input={input}
           onChange={update}
           onBack={() => setPhase("plan")}
-          onSubmit={submit}
+          onSubmit={() => checkThen(["plan", "life"], submit)}
           error={error}
           onExample={loadExample}
         />
       )}
       {phase === "loading" && <LoadingState />}
       {phase === "results" && result && <Results result={result} input={input} onStartOver={startOver} />}
+      {check && <IdentifierCheck findings={check.findings} onEdit={editAfterCheck} onProceed={proceedAfterCheck} />}
     </div>
   );
 }

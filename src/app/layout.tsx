@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     template: "%s · LivedCare",
   },
   description:
-    "Tell us what your healthcare team recommended and what might make it difficult. LivedCare helps you organize what to discuss with your care team.",
+    "LivedCare helps you prepare for conversations with your healthcare team: notice what may make a care plan hard to carry out, organize your concerns, and bring clear questions.",
   robots: { index: true, follow: true },
 };
 

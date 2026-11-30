@@ -68,7 +68,7 @@ export function MakeItWork({
         What would make this workable?
       </h2>
       <p className="mt-2 text-[1.05rem] leading-relaxed text-ink-soft">
-        Tap anything that might help. We&apos;ll turn it into a question for you.
+        Tap anything that might help. We&apos;ll turn it into a question to bring to your care team.
       </p>
 
       {/* Progress */}
@@ -95,7 +95,8 @@ export function MakeItWork({
         <div
           role="tablist"
           aria-label="Things that may make your plan harder"
-          className="-mx-5 mt-4 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+          // `relative` keeps absolutely positioned screen-reader labels inside this scrolling row (otherwise they widen the page).
+          className="relative -mx-5 mt-4 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
         >
           {issues.map((i, n) => {
             const TabIcon = CATEGORY_ICON[i.category];
@@ -195,7 +196,10 @@ export function MakeItWork({
           )}
         </div>
 
-        <p className="mt-4 text-sm text-ink-faint">These are ideas to ask about — not medical advice.</p>
+        <p className="mt-4 text-sm text-ink-faint">
+          These are ideas to ask your care team about — not medical advice. They can help you decide what works for
+          you.
+        </p>
 
         {/* Pager */}
         <div className="mt-5 flex items-center justify-between gap-2 border-t border-line pt-4">
