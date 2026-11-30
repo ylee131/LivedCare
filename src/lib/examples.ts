@@ -32,15 +32,8 @@ export const DEMO_CASES: DemoCase[] = [
       carePlanSteps: [
         {
           id: "step-1",
-          action: "Get your new blood pressure medication.",
-          sourceText: "Start a new blood pressure medication",
-          isAmbiguous: false,
-          clarificationNote: null,
-        },
-        {
-          id: "step-2",
-          action: "Take your blood pressure medication once a day.",
-          sourceText: "blood pressure medication once daily",
+          action: "Start your new blood pressure medication once a day.",
+          sourceText: "Start a new blood pressure medication once daily",
           isAmbiguous: false,
           clarificationNote: null,
         },
@@ -73,7 +66,7 @@ export const DEMO_CASES: DemoCase[] = [
           certainty: "PATIENT_STATED",
           evidenceSource: "patient_text",
           evidence: "I'm worried about how much the medicine ... will cost",
-          connectedStepIds: ["step-1", "step-2"],
+          connectedStepIds: ["step-1"],
           title: "The cost of the medicine",
           whyItMayMatter:
             "If the medicine costs more than you expected, it may be hard to keep picking it up each month.",
@@ -194,20 +187,14 @@ export const DEMO_CASES: DemoCase[] = [
           title: "Getting information in your preferred language",
           whyItMayMatter:
             "You prefer speaking Spanish. It isn't clear whether your instructions were given in Spanish. This may be worth checking.",
-          questionForCareTeam: "Can I have a Spanish interpreter at my appointments?",
-          supportConditions: [
-            { label: "Interpreter at visits", question: "Can I have a Spanish interpreter at my next appointment?" },
-            { label: "Written instructions in Spanish", question: "Can I get my care instructions written in Spanish?" },
-            { label: "Pharmacy in Spanish", question: "Can the pharmacist explain my medication to me in Spanish?" },
-          ],
+          questionForCareTeam: "Were my care instructions given in the language I prefer?",
+          supportConditions: [],
         },
       ],
       interactions: [],
       missingInformation: [],
       questionsForCareTeam: [
-        { text: "Can I have a Spanish interpreter at my appointments?", relatedIssueIds: ["issue-1"] },
-        { text: "Can I get my care instructions written in Spanish?", relatedIssueIds: ["issue-1"] },
-        { text: "Can someone go over how to take my medication with me in Spanish?", relatedIssueIds: ["issue-1"] },
+        { text: "Were my care instructions given in the language I prefer?", relatedIssueIds: ["issue-1"] },
       ],
       patientReportedNoBarriers: false,
     },

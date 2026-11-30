@@ -123,11 +123,14 @@ export function FeasibilityMap({
   explored,
   onExplore,
   onFindSupport,
+  planUncertain = false,
 }: {
   steps: CarePlanStep[];
   issues: FeasibilityIssue[];
   interactions: Interaction[];
   missing: MissingInfo[];
+  /** The patient is unsure about the plan overall — shown once, not on every step. */
+  planUncertain?: boolean;
   /** Issue ids the patient has already picked options for. */
   explored: Set<string>;
   onExplore: (issueId: string) => void;
@@ -155,6 +158,15 @@ export function FeasibilityMap({
       <p className="mt-1.5 text-[1.02rem] leading-relaxed text-ink-soft">
         Based on what you shared, here&apos;s what may be worth discussing.
       </p>
+      {planUncertain && (
+        <div className="mt-4 flex gap-3 rounded-2xl bg-ask-bg p-4 text-ask-ink ring-1 ring-ask-line">
+          <CircleHelp className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <p className="leading-relaxed">
+            <span className="font-bold">You&apos;re not sure which part may be difficult yet.</span> It may help to go
+            through the plan one step at a time — with your care team, or by looking at each step below.
+          </p>
+        </div>
+      )}
       <div className="mt-3">
         <MapLegend
           statuses={[...new Set(steps.map((s) => s.status))]}

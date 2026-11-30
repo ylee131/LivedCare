@@ -25,6 +25,10 @@ export interface Resource {
   providerLabel: string;
   verification: VerificationStatus;
   verifiedOn: string | null;
+  /** Concerns this listing directly addresses; for other matching concerns it is broader support. */
+  directFor: CategoryId[];
+  /** Who a program is generally for, from curated data. LivedCare never checks or claims eligibility. */
+  eligibilityNote: string | null;
 }
 
 export type Borough = "Manhattan" | "Bronx" | "Brooklyn" | "Queens" | "Staten Island";

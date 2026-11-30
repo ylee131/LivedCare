@@ -34,6 +34,8 @@ describe("demo cases (sample outputs through guardrails)", () => {
     expect(new Set(g.issues.map((i) => i.category))).toEqual(
       new Set(["medication_cost", "equipment_cost", "work_schedule", "transportation"]),
     );
+    // The plan isn't expanded with an implied "get your medication" step.
+    expect(g.steps.map((s) => s.id)).toEqual(["step-1", "step-3", "step-4", "step-5"]);
     expect(g.interactions).toHaveLength(1);
     expect(g.steps.find((s) => s.id === "step-4")?.status).toBe("workable");
     // Schedule difficulty is stated, but its link to the visit is inferred; "no car" is a circumstance.
@@ -170,7 +172,8 @@ describe("question hierarchy", () => {
       q("s3", ["i-cost"], "support"),
     ];
     const { first, more } = prioritizeQuestions(all, issues);
-    expect(first.map((x) => x.id)).toEqual(["c1", "c3", "c4", "c5", "s1"]);
+    // The patient's own picks come first, then one question per stated concern.
+    expect(first.map((x) => x.id)).toEqual(["s1", "s2", "s3", "c1", "c3"]);
     expect(first.length).toBeLessThanOrEqual(5);
     expect([...first, ...more].map((x) => x.id).sort()).toEqual(all.map((x) => x.id).sort());
   });
@@ -268,5 +271,82 @@ describe("people I might ask first", () => {
   it("shows everyone when there are only a few roles", () => {
     const people = [{ role: "A", categories: ["x"] }, { role: "B", categories: ["y"] }];
     expect(prioritizePeople(people, []).first).toHaveLength(2);
+  });
+});
+
+import { areNearDuplicates, dedupeQuestions, isSpeculativeIdea } from "./question-priority";
+import { PATIENT_EXAMPLES } from "./patient-examples";
+import { CATEGORY_ROUTE } from "./categories";
+import { LOCAL_RESOURCES } from "./resources/verified-local";
+
+describe("semantic question deduplication", () => {
+  it("treats differently worded questions with the same meaning as duplicates", () => {
+    expect(
+      areNearDuplicates(
+        "Are there other appointment times, like early morning, evening, or weekends?",
+        "Are there any earlier, later, or weekend appointment times available?",
+      ),
+    ).toBe(true);
+    expect(areNearDuplicates("Can we go over each step together?", "Can we take a few minutes to go over each step of the plan together?")).toBe(true);
+    expect(areNearDuplicates("Are there lower-cost options for this medication?", "Is there a cheaper option for this medication?")).toBe(true);
+  });
+
+  it("keeps genuinely different questions apart", () => {
+    expect(areNearDuplicates("How much will this medication cost each month?", "Is transportation assistance available for this appointment?")).toBe(false);
+    expect(areNearDuplicates("Is there help with rides to my appointment?", "Are evening appointments available?")).toBe(false);
+  });
+
+  it("keeps the shorter wording, and prefers a question the patient picked", () => {
+    const out = dedupeQuestions([
+      { text: "Can we take a few minutes to go over each step of the plan together?", origin: "core" as const },
+      { text: "Can we go over each step together?", origin: "core" as const },
+    ]);
+    expect(out.map((q) => q.text)).toEqual(["Can we go over each step together?"]);
+    const picked = dedupeQuestions([
+      { text: "Are evening appointments available?", origin: "core" as const },
+      { text: "Do you offer evening appointments for my follow-up visit?", origin: "support" as const },
+    ]);
+    expect(picked).toHaveLength(1);
+    expect(picked[0].origin).toBe("support");
+  });
+
+  it("flags accommodations the patient never raised as speculative", () => {
+    expect(isSpeculativeIdea("Could you give me a work note?", "My manager will not let me take time off.")).toBe(true);
+    expect(isSpeculativeIdea("Could you give me a work note?", "Could I get a note for my employer?")).toBe(false);
+    expect(isSpeculativeIdea("Can I bring my daughter to the appointment?", "I pick up my daughter at 6:30.")).toBe(false);
+    expect(isSpeculativeIdea("Are evening appointments available?", "")).toBe(false);
+  });
+});
+
+describe("patient-facing examples", () => {
+  it("are the three made-up scenarios with the exact copy", () => {
+    expect(PATIENT_EXAMPLES.map((e) => e.title)).toEqual(["High blood pressure", "Physical therapy", "Type 2 diabetes"]);
+    expect(PATIENT_EXAMPLES.every((e) => e.confidence === "some_parts_difficult")).toBe(true);
+    expect(PATIENT_EXAMPLES[0].carePlan).toBe(
+      "Start my new blood pressure medication once a day, check my blood pressure at home, reduce salt in my diet, and come back to the clinic in two weeks.",
+    );
+    expect(PATIENT_EXAMPLES[2].lifeContext).toMatch(/^Taking my medication is manageable/);
+    // No evaluation language in patient examples, and no pre-written results.
+    for (const e of PATIENT_EXAMPLES) {
+      expect(`${e.title} ${e.subtitle}`).not.toMatch(/assume|manageable|inference|counterfactual|bias|guardrail/i);
+      expect(e).not.toHaveProperty("sample");
+    }
+  });
+});
+
+describe("care-team vs community routing", () => {
+  it("routes clinic-workflow concerns to the care team and social needs to community help", () => {
+    expect(CATEGORY_ROUTE.work_schedule).toBe("care_team");
+    expect(CATEGORY_ROUTE.understanding_instructions).toBe("care_team");
+    expect(CATEGORY_ROUTE.food_diet).toBe("community");
+    expect(CATEGORY_ROUTE.transportation).toBe("both");
+  });
+
+  it("labels relevance and never claims eligibility", () => {
+    for (const r of LOCAL_RESOURCES) {
+      expect(r.directFor.every((c) => r.categories.includes(c))).toBe(true);
+      expect(r.eligibilityNote ?? "").not.toMatch(/you (qualify|are eligible)/i);
+    }
+    expect(LOCAL_RESOURCES.find((r) => r.id === "medicaid-transportation")?.eligibilityNote).toMatch(/Medicaid/);
   });
 });

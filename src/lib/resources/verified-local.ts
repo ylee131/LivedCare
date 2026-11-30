@@ -28,6 +28,8 @@ export const LOCAL_RESOURCES: Resource[] = [
     providerLabel: "Curated NYC listing",
     verification: "sample_unverified",
     verifiedOn: null,
+    directFor: ["food_diet", "caregiving"],
+    eligibilityNote: "Each program has its own eligibility rules.",
   },
   {
     id: "nyc-care",
@@ -42,6 +44,8 @@ export const LOCAL_RESOURCES: Resource[] = [
     providerLabel: "Curated NYC listing",
     verification: "sample_unverified",
     verifiedOn: null,
+    directFor: [],
+    eligibilityNote: "For New Yorkers who don't qualify for or can't afford health insurance.",
   },
   {
     id: "ny-state-of-health",
@@ -55,6 +59,8 @@ export const LOCAL_RESOURCES: Resource[] = [
     providerLabel: "Curated NYC listing",
     verification: "sample_unverified",
     verifiedOn: null,
+    directFor: ["insurance"],
+    eligibilityNote: "Costs and eligibility depend on the plan and your situation.",
   },
   {
     id: "medicaid-transportation",
@@ -69,6 +75,8 @@ export const LOCAL_RESOURCES: Resource[] = [
     providerLabel: "Curated NYC listing",
     verification: "sample_unverified",
     verifiedOn: null,
+    directFor: ["transportation"],
+    eligibilityNote: "Only for people who have Medicaid.",
   },
   {
     id: "access-a-ride",
@@ -83,6 +91,8 @@ export const LOCAL_RESOURCES: Resource[] = [
     providerLabel: "Curated NYC listing",
     verification: "sample_unverified",
     verifiedOn: null,
+    directFor: ["transportation", "accessibility"],
+    eligibilityNote: "For people with qualifying disabilities or health conditions. An application is required.",
   },
   {
     id: "nyc-311",
@@ -97,6 +107,8 @@ export const LOCAL_RESOURCES: Resource[] = [
     providerLabel: "Curated NYC listing",
     verification: "sample_unverified",
     verifiedOn: null,
+    directFor: [],
+    eligibilityNote: null,
   },
 ];
 

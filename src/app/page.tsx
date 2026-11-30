@@ -71,7 +71,7 @@ export default function Home() {
                 Check my care plan
                 <ArrowRight className="h-5 w-5" aria-hidden="true" />
               </ButtonLink>
-              <ButtonLink href="/check?example=interacting-constraints" variant="secondary">
+              <ButtonLink href="/check?example=high-blood-pressure" variant="secondary">
                 Try an example
               </ButtonLink>
             </div>

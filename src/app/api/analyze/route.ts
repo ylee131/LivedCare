@@ -7,7 +7,7 @@ export const maxDuration = 120;
 const MESSAGES: Record<AnalysisError["code"], { status: number; message: string }> = {
   not_configured: {
     status: 503,
-    message: "Live analysis isn't set up on this copy of LivedCare yet. You can still try one of the examples.",
+    message: "Live analysis isn't set up on this copy of LivedCare yet, so a Care Plan Check can't be made right now.",
   },
   refused: { status: 422, message: "We couldn't check this plan. Please try rewording it, or try again later." },
   invalid_output: { status: 502, message: "Something went wrong while organizing your plan. Please try again." },

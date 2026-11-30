@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, FlaskConical, MessagesSquare } from "lucide-react";
+import { Check, CircleCheck, FlaskConical, Lightbulb, MessagesSquare } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import type { CategoryId } from "@/lib/categories";
-import { includedByDefault, prioritizeQuestions } from "@/lib/question-priority";
+import { routeFor, type CategoryId } from "@/lib/categories";
+import { dedupeQuestions, includedByDefault, prioritizeQuestions } from "@/lib/question-priority";
 import type { ResourceSearchResult } from "@/lib/resources/types";
 import type { AnalysisResult, CareTeamQuestion, StepStatus } from "@/lib/schema";
 import type { FlowInput } from "../flow/CheckFlow";
@@ -35,14 +35,39 @@ function scrollToId(id: string) {
   requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: "start" }));
 }
 
+/** The honest "nothing to add" state: AI restraint is a feature. */
+function NothingToAddress() {
+  return (
+    <section id="nothing" aria-labelledby="nothing-title" className="scroll-mt-24 lg:scroll-mt-8">
+      <div className="flex gap-4 rounded-3xl bg-surface p-5 shadow-card ring-1 ring-ok-line sm:p-6">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-ok-bg text-ok-ink">
+          <CircleCheck className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div>
+          <h2 id="nothing-title" className="text-xl font-bold tracking-tight">
+            Nothing to address right now
+          </h2>
+          <p className="mt-1.5 leading-relaxed text-ink-soft">
+            Based on what you shared, we didn&apos;t identify any parts of your care plan that may be difficult to carry
+            out. If something changes, you can return to LivedCare or bring it up with your care team.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function Results({
   result,
   input,
   onStartOver,
+  exampleTitle = null,
 }: {
   result: AnalysisResult;
   input: FlowInput;
   onStartOver: () => void;
+  /** Set when the patient is exploring a made-up example (and hasn't edited it). */
+  exampleTitle?: string | null;
 }) {
   const id = useId();
   const heroId = `${id}-hero`;
@@ -83,24 +108,24 @@ export function Results({
           continue;
         }
         const sc = issue.supportConditions.find((c) => c.label === label);
-        if (sc) out.push({ id: `s-${issue.id}-${label}`, origin: "support", relatedIssueIds: [issue.id], text: sc.question });
+        if (sc)
+          out.push({ id: `s-${issue.id}-${label}`, origin: "support", basis: "patient_choice", relatedIssueIds: [issue.id], text: sc.question });
       }
     }
     return out;
   }, [result.issues, support, stepById]);
 
-  const allQuestions: ListedQuestion[] = useMemo(() => {
-    const seen = new Set<string>();
-    return [...result.questions.map((q) => ({ ...q, origin: "core" as const })), ...supportQuestions].filter((q) => {
-      const k = q.text.toLowerCase();
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-  }, [result.questions, supportQuestions]);
+  // One question per idea; a patient-picked question wins over an AI-written duplicate.
+  const allQuestions: ListedQuestion[] = useMemo(
+    () => dedupeQuestions([...supportQuestions, ...result.questions.map((q) => ({ ...q, origin: "core" as const }))]),
+    [result.questions, supportQuestions],
+  );
 
   // Presentation hierarchy only: every question stays available.
-  const { first, more } = useMemo(() => prioritizeQuestions(allQuestions, result.issues), [allQuestions, result.issues]);
+  const { first, more } = useMemo(
+    () => prioritizeQuestions(allQuestions, result.issues, input.lifeContext),
+    [allQuestions, result.issues, input.lifeContext],
+  );
   const firstIds = useMemo(() => new Set(first.map((q) => q.id)), [first]);
   const isIncluded = (q: ListedQuestion) => choices[q.id] ?? includedByDefault(q, firstIds.has(q.id));
   const included = [...first, ...more].filter(isIncluded);
@@ -133,7 +158,15 @@ export function Results({
     workable: result.steps.filter((s) => s.status === "workable").length,
   };
   const needsTalk = counts.discuss + counts.more_info;
-  const noBarriers = result.issues.length === 0 && needsTalk === 0;
+  // A true "nothing to add" state: no concerns, gaps, ambiguity, or plan-level uncertainty.
+  const noBarriers =
+    result.issues.length === 0 &&
+    needsTalk === 0 &&
+    result.missingInformation.length === 0 &&
+    !result.planUncertain &&
+    result.questions.length === 0;
+  const communityCategories = (result.resourceCategories as CategoryId[]).filter((c) => routeFor(c) !== "care_team");
+  const showHelp = !noBarriers && (result.personnel.length > 0 || result.resourceCategories.length > 0);
 
   // The patient journey through the detailed results (desktop rail + mobile bar).
   const journey: JourneyItem[] = [
@@ -141,8 +174,10 @@ export function Results({
     ...(explorable.length > 0
       ? [{ id: "workable", label: "What could help", short: "What could help", icon: JOURNEY_ICONS.Wand2 }]
       : []),
-    { id: "ask", label: "What to ask", short: "What to ask", icon: JOURNEY_ICONS.MessagesSquare },
-    { id: "get-help", label: "Where to get help", short: "Get help", icon: JOURNEY_ICONS.MapPin, action: true },
+    ...(noBarriers ? [] : [{ id: "ask", label: "What to ask", short: "What to ask", icon: JOURNEY_ICONS.MessagesSquare }]),
+    ...(showHelp
+      ? [{ id: "get-help", label: "Where to get help", short: "Get help", icon: JOURNEY_ICONS.MapPin, action: true }]
+      : []),
     { id: "summary", label: "My summary", short: "Summary", icon: JOURNEY_ICONS.NotebookPen },
   ];
 
@@ -165,6 +200,8 @@ export function Results({
                 <p className="mt-2 text-lg leading-relaxed text-ink-soft">
                   {noBarriers ? (
                     "Based on what you shared, we didn't identify a barrier to discuss right now."
+                  ) : result.planUncertain && needsTalk === 0 ? (
+                    "You're not sure yet which parts may be hard. Here's your plan, one step at a time."
                   ) : (
                     <>
                       Based on what you shared,{" "}
@@ -208,10 +245,10 @@ export function Results({
               </div>
             </div>
 
-            {noBarriers && (
-              <p className="mt-4 rounded-2xl bg-ok-bg/80 p-4 leading-relaxed text-ok-ink ring-1 ring-ok-line">
-                You didn&apos;t mention anything that feels hard, so we didn&apos;t add any concerns. If something
-                changes, you can always bring it up with your care team.
+            {exampleTitle && (
+              <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-surface/80 px-3 py-1.5 text-sm font-semibold text-ink-soft ring-1 ring-line">
+                <Lightbulb className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                Example: {exampleTitle} — made-up information
               </p>
             )}
 
@@ -251,11 +288,14 @@ export function Results({
                   explored={explored}
                   onExplore={exploreFromMap}
                   onFindSupport={findSupport}
+                  planUncertain={result.planUncertain}
                 />
+                {noBarriers && <NothingToAddress />}
                 {!noBarriers && (
                   <NextSteps
                     questionCount={included.length}
                     roleCount={result.personnel.length}
+                    showSupport={communityCategories.length > 0}
                     onAsk={() => scrollToId("ask")}
                     onPeople={() => scrollToId(result.personnel.length ? "help" : "get-help")}
                     onSupport={() => findSupport(null)}
@@ -273,22 +313,28 @@ export function Results({
                     onActivate={setActiveIdea}
                   />
                 )}
-                <QuestionsSection
-                  first={first}
-                  more={more}
-                  isIncluded={isIncluded}
-                  onToggle={toggleQuestion}
-                  noBarriers={noBarriers}
-                />
-                <div id="get-help" className="scroll-mt-24 space-y-12 lg:scroll-mt-8">
-                  {result.personnel.length > 0 && <WhoCanHelp personnel={result.personnel} issues={result.issues} />}
-                  <ResourcesSection
-                    categories={result.resourceCategories as CategoryId[]}
-                    result={resources}
-                    onResult={setResources}
-                    focus={supportFocus}
+                {!noBarriers && (
+                  <QuestionsSection
+                    first={first}
+                    more={more}
+                    isIncluded={isIncluded}
+                    onToggle={toggleQuestion}
+                    noBarriers={noBarriers}
                   />
-                </div>
+                )}
+                {showHelp && (
+                  <div id="get-help" className="scroll-mt-24 space-y-12 lg:scroll-mt-8">
+                    {result.personnel.length > 0 && <WhoCanHelp personnel={result.personnel} issues={result.issues} />}
+                    {result.resourceCategories.length > 0 && (
+                      <ResourcesSection
+                        categories={result.resourceCategories as CategoryId[]}
+                        result={resources}
+                        onResult={setResources}
+                        focus={supportFocus}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -298,6 +344,7 @@ export function Results({
               note={note}
               onNote={setNote}
               resources={resources?.resources ?? []}
+              showResources={communityCategories.length > 0}
               onStartOver={onStartOver}
               input={input}
             />

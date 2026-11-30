@@ -153,6 +153,12 @@ export interface CareTeamQuestion {
   id: string;
   text: string;
   relatedIssueIds: string[];
+  /**
+   * Why this question exists (provenance). Every question must trace to a
+   * concern, a real gap, an ambiguity in the plan, plan-level uncertainty, or
+   * an idea the patient picked.
+   */
+  basis?: "issue" | "missing_info" | "ambiguity" | "plan_uncertainty" | "patient_choice";
 }
 
 export interface PersonnelSuggestion {
@@ -169,6 +175,7 @@ export type GuardrailEventType =
   | "rewrote_unsafe_text"
   | "removed_contact_details"
   | "trimmed_questions"
+  | "removed_untraceable_question"
   | "fixed_reference";
 
 export interface GuardrailEvent {
@@ -186,6 +193,8 @@ export interface AnalysisResult {
   personnel: PersonnelSuggestion[];
   resourceCategories: string[];
   patientReportedNoBarriers: boolean;
+  /** The patient is unsure about the plan overall without naming a specific step or barrier. */
+  planUncertain: boolean;
   guardrails: GuardrailEvent[];
   /** Patient's own words after redaction — used to show evidence quotes. */
   redactions: number;

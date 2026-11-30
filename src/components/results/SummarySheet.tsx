@@ -16,6 +16,7 @@ export function SummarySheet({
   note,
   onNote,
   resources,
+  showResources = true,
   onStartOver,
 }: {
   result: AnalysisResult;
@@ -23,6 +24,8 @@ export function SummarySheet({
   note: string;
   onNote: (v: string) => void;
   resources: Resource[];
+  /** Hidden when nothing the patient shared calls for community resources. */
+  showResources?: boolean;
   onStartOver: () => void;
   input: FlowInput;
 }) {
@@ -128,7 +131,7 @@ export function SummarySheet({
 
       <SheetBlock title="Questions I want to ask">
         {questions.length === 0 ? (
-          <p className="text-ink-soft">No questions selected.</p>
+          <p className="text-ink-soft">None right now.</p>
         ) : (
           <ul className="space-y-2">
             {questions.map((q) => (
@@ -154,6 +157,7 @@ export function SummarySheet({
         </SheetBlock>
       )}
 
+      {(showResources || resources.length > 0) && (
       <SheetBlock title="Resources I may want to explore">
         {resources.length === 0 ? (
           <p className="text-ink-soft">
@@ -171,6 +175,7 @@ export function SummarySheet({
           </ul>
         )}
       </SheetBlock>
+      )}
 
       <SheetBlock title="Something else I want my care team to know">
         <label htmlFor={`${id}-note`} className="sr-only">

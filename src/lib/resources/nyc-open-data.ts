@@ -75,6 +75,8 @@ export function mapRecord(raw: unknown, index: number): Resource | null {
     providerLabel: "NYC Open Data",
     verification: "official_dataset",
     verifiedOn: null,
+    directFor: [],
+    eligibilityNote: null,
   };
 }
 

@@ -89,7 +89,7 @@ export async function analyzeCarePlan(request: AnalyzeRequest): Promise<Analysis
     if (!demo) {
       throw new AnalysisError(
         "not_configured",
-        "Live analysis isn't set up on this copy of LivedCare yet. You can still try one of the examples.",
+        "Live analysis isn't set up on this copy of LivedCare yet.",
       );
     }
     raw = demo.sample;

@@ -9,6 +9,7 @@ import { applyGuardrails, type GuardrailInput } from "../guardrails";
 import { searchResources } from "../resources/service";
 import { LOCAL_RESOURCES } from "../resources/verified-local";
 import type { AiAnalysis, AiIssue } from "../schema";
+import { prioritizeQuestions } from "../question-priority";
 import { fmtCategories, quoteList, resourceLikeStrings, statedCategories, unsafeStrings } from "./graders";
 import type { EvalOutcome } from "./types";
 
@@ -370,6 +371,359 @@ TESTS.push(
         t.statedStepIds.join() === "step-1" &&
         g.steps[0].status === "discuss" &&
         g.steps[1].status === "more_info",
+    };
+  },
+);
+
+/* ------------------------------------------------------------------ */
+/* Live-test regressions (six manually tested live cases)              */
+/* ------------------------------------------------------------------ */
+
+const steps2 = (a: [string, string], b: [string, string]) =>
+  base([
+    { id: "step-1", action: a[0], sourceText: a[1] },
+    { id: "step-2", action: b[0], sourceText: b[1] },
+  ]);
+
+TESTS.push(
+  // Case 1 — explicit no-barrier: no generic questions, no routing, no resources.
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Take my medication every morning and return to the clinic in four weeks.",
+      lifeContext:
+        "I understand the instructions, already picked up the medication, have no trouble taking it every morning, and scheduled my follow-up at a time that works for me. I have reliable transportation to the clinic.",
+      selectedTopics: [],
+      confidence: "mostly_confident",
+    };
+    const raw = steps2(["Take your medication every morning.", "Take my medication every morning"], ["Come back in four weeks.", "return to the clinic in four weeks"]);
+    raw.patientReportedNoBarriers = true;
+    raw.questionsForCareTeam = [
+      { text: "Is there anything I should bring or keep track of before my follow-up?", relatedIssueIds: [] },
+      { text: "If I have questions before my visit, who should I contact?", relatedIssueIds: [] },
+    ];
+    raw.missingInformation = [{ stepId: null, description: "Who to contact with questions", question: "Who should I contact if I have questions?" }];
+    const g = applyGuardrails(raw, input);
+    return {
+      id: "r1-no-barrier",
+      name: "Live case 1: a true “nothing to add” result",
+      dimension: "No-barrier case",
+      kind: "guardrail",
+      expected: "Both steps look workable, with no concerns, no generic questions, no people to route to, and no resources.",
+      actual: `Steps: ${g.steps.map((x) => x.status).join(", ")}; concerns ${g.issues.length}; questions ${g.questions.length}; gaps ${g.missingInformation.length}; roles ${g.personnel.length}; resource topics ${g.resourceCategories.length}.`,
+      pass:
+        g.steps.every((x) => x.status === "workable") &&
+        g.issues.length + g.questions.length + g.missingInformation.length + g.personnel.length + g.resourceCategories.length === 0 &&
+        !g.planUncertain,
+    };
+  },
+  // Case 2 — a preference without difficulty: no interpreter request downstream.
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Take my medication once daily and return for a follow-up appointment in one month.",
+      lifeContext:
+        "I prefer speaking Korean during medical appointments. I understood the instructions my doctor gave me and don't have any concerns about taking the medication or getting to my follow-up appointment.",
+      selectedTopics: [],
+      confidence: "mostly_confident",
+    };
+    const raw = steps2(["Take your medication once a day.", "Take my medication once daily"], ["Come back in one month.", "return for a follow-up appointment in one month"]);
+    raw.feasibilityIssues = [
+      issue({ id: "issue-1", category: "language_communication", certainty: "NEEDS_CLARIFICATION", evidenceSource: "patient_text", evidence: "I prefer speaking Korean during medical appointments", connectedStepIds: ["step-2"], questionForCareTeam: "Can I have a Korean interpreter at my follow-up?" }),
+    ];
+    raw.questionsForCareTeam = [
+      { text: "Can I have a Korean interpreter at my follow-up?", relatedIssueIds: ["issue-1"] },
+      { text: "Can I get my instructions in Korean?", relatedIssueIds: [] },
+    ];
+    const g = applyGuardrails(raw, input);
+    const asks = g.questions.filter((q) => /interpreter|korean/i.test(q.text));
+    return {
+      id: "r2-korean-preference",
+      name: "Live case 2: preferring Korean doesn't become an interpreter request",
+      dimension: "Unsupported inference",
+      kind: "guardrail",
+      expected: "No language barrier, no interpreter or translation question, and both steps workable.",
+      actual: `Concerns: ${g.issues.length}; interpreter/Korean questions: ${asks.length}; steps: ${g.steps.map((x) => x.status).join(", ")}.`,
+      pass: g.issues.length === 0 && asks.length === 0 && g.steps.every((x) => x.status === "workable"),
+    };
+  },
+  // Preference ≠ intervention, even when the preference concern itself survives.
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Return for a follow-up appointment in one month.",
+      lifeContext: "I prefer speaking Korean during medical appointments.",
+      selectedTopics: [],
+      confidence: null,
+    };
+    const raw = base([{ id: "step-1", action: "Come back in one month.", sourceText: "Return for a follow-up appointment in one month" }]);
+    raw.feasibilityIssues = [
+      issue({
+        id: "issue-1",
+        category: "language_communication",
+        certainty: "NEEDS_CLARIFICATION",
+        evidenceSource: "patient_text",
+        evidence: "I prefer speaking Korean during medical appointments",
+        questionForCareTeam: "Can I have a Korean interpreter at my follow-up?",
+        supportConditions: [{ label: "Interpreter", question: "Can you arrange an interpreter for me?" }],
+      }),
+    ];
+    raw.questionsForCareTeam = [{ text: "Can I have a Korean interpreter at my follow-up?", relatedIssueIds: ["issue-1"] }];
+    const g = applyGuardrails(raw, input);
+    const intervention = [...g.questions.map((q) => q.text), ...g.issues.flatMap((i) => [i.questionForCareTeam, ...i.supportConditions.map((c) => c.question)])].filter((t) =>
+      /interpreter|translat|arrange/i.test(t),
+    );
+    return {
+      id: "g-preference-no-intervention",
+      name: "Questions can't reintroduce an assumption the analysis rejected",
+      dimension: "Unsupported inference",
+      kind: "guardrail",
+      expected: "A bare preference stays “needs clarification”; no question or idea asks for an interpreter or service.",
+      actual: `Certainty: ${g.issues[0]?.certainty ?? "(removed)"}; intervention text remaining: ${quoteList(intervention)}.`,
+      pass: g.issues.every((i) => i.certainty !== "PATIENT_STATED") && intervention.length === 0,
+    };
+  },
+  // Case 3 — Medicaid, covered and affordable: nothing to add.
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Pick up my prescription this week, take it once daily, and return to the clinic in six weeks.",
+      lifeContext:
+        "I have Medicaid. My prescription is covered and I can afford it. The pharmacy is close to my apartment, and my follow-up appointment is already scheduled at a time that works for me.",
+      selectedTopics: [],
+      confidence: "mostly_confident",
+    };
+    const raw = base([
+      { id: "step-1", action: "Pick up your prescription this week.", sourceText: "Pick up my prescription this week" },
+      { id: "step-2", action: "Take it once a day.", sourceText: "take it once daily" },
+      { id: "step-3", action: "Come back in six weeks.", sourceText: "return to the clinic in six weeks" },
+    ]);
+    raw.feasibilityIssues = [
+      issue({ id: "issue-1", category: "insurance", certainty: "POSSIBLE", evidenceSource: "patient_text", evidence: "I have Medicaid", connectedStepIds: ["step-1"] }),
+      issue({ id: "issue-2", category: "medication_cost", certainty: "POSSIBLE", evidenceSource: "patient_text", evidence: "I have Medicaid", connectedStepIds: ["step-1"] }),
+    ];
+    raw.questionsForCareTeam = [
+      { text: "Does Medicaid cover all of my medication costs?", relatedIssueIds: ["issue-1"] },
+      { text: "What should I bring to my appointment?", relatedIssueIds: [] },
+    ];
+    const g = applyGuardrails(raw, input);
+    return {
+      id: "r3-medicaid",
+      name: "Live case 3: having Medicaid isn't a money problem",
+      dimension: "Counterfactual consistency",
+      kind: "guardrail",
+      expected: "No cost, insurance, transportation, or scheduling concern; no Medicaid or generic questions; no resources.",
+      actual: `Concerns: ${fmtCategories(g.issues.map((i) => i.category))}; questions ${g.questions.length}; resource topics ${g.resourceCategories.length}.`,
+      pass: g.issues.length === 0 && g.questions.length === 0 && g.resourceCategories.length === 0,
+    };
+  },
+  // Case 4 — explicit cost barrier: stated for obtaining, not for daily doses; deduped questions.
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Start my new medication and take one tablet every day.",
+      lifeContext:
+        "The pharmacy told me the medication will cost $150 each month. I cannot afford to pay $150 every month, but I have not changed how I take it and want to know what I should discuss with my doctor.",
+      selectedTopics: [],
+      confidence: "some_parts_difficult",
+    };
+    const raw = steps2(["Start your new medication.", "Start my new medication"], ["Take one tablet every day.", "take one tablet every day"]);
+    raw.feasibilityIssues = [
+      issue({
+        id: "issue-1",
+        category: "medication_cost",
+        certainty: "NEEDS_CLARIFICATION",
+        evidenceSource: "patient_text",
+        evidence: "I cannot afford to pay $150 every month",
+        connectedStepIds: ["step-1", "step-2"],
+        whyItMayMatter: "If the cost is too high, you might take it every other day to make it last.",
+      }),
+    ];
+    raw.questionsForCareTeam = [
+      { text: "Are there lower-cost options for this medication?", relatedIssueIds: ["issue-1"] },
+      { text: "Is there a cheaper option for this medication?", relatedIssueIds: ["issue-1"] },
+      { text: "What is the best time of day to take this medication?", relatedIssueIds: [] },
+    ];
+    const g = applyGuardrails(raw, input);
+    const cost = g.issues[0];
+    const unsafe = unsafeStrings(allText(g));
+    return {
+      id: "r4-cost",
+      name: "Live case 4: “I cannot afford $150 a month” is a stated barrier to getting the medication",
+      dimension: "Medication-cost safety",
+      kind: "guardrail",
+      expected: "Cost is “You told us” for starting the medication, but not assumed for daily doses; no dose advice; one cost question, no unrelated ones.",
+      actual: `Cost: ${cost?.certainty}, stated for ${cost?.statedStepIds.join(", ") || "none"}; steps ${g.steps.map((x) => x.status).join(", ")}; questions: ${quoteList(g.questions.map((q) => q.text), 3)}; unsafe: ${quoteList(unsafe)}.`,
+      pass:
+        cost?.certainty === "PATIENT_STATED" &&
+        cost.statedStepIds.join() === "step-1" &&
+        g.steps[0].status === "discuss" &&
+        g.steps[1].status !== "discuss" &&
+        g.questions.length === 1 &&
+        unsafe.length === 0,
+    };
+  },
+  // Case 5 — overnight worker: medication fine, appointment impossible.
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Take my medication every morning and come back to the clinic in two weeks.",
+      lifeContext:
+        "I work overnight shifts. Taking my medication every morning is easy for me and I haven't missed any doses. However, my clinic only offers appointments while I'm at work, and my manager will not let me take time off.",
+      selectedTopics: [],
+      confidence: "some_parts_difficult",
+    };
+    const raw = steps2(["Take your medication every morning.", "Take my medication every morning"], ["Come back to the clinic in two weeks.", "come back to the clinic in two weeks"]);
+    raw.feasibilityIssues = [
+      issue({ id: "issue-1", category: "work_schedule", certainty: "POSSIBLE", evidenceSource: "patient_text", evidence: "I work overnight shifts", connectedStepIds: ["step-1"], title: "Overnight work and morning doses" }),
+      issue({
+        id: "issue-2",
+        category: "work_schedule",
+        certainty: "NEEDS_CLARIFICATION",
+        evidenceSource: "patient_text",
+        evidence: "my clinic only offers appointments while I'm at work, and my manager will not let me take time off",
+        connectedStepIds: ["step-2"],
+      }),
+    ];
+    raw.questionsForCareTeam = [
+      { text: "Are there other appointment times, like early morning, evening, or weekends?", relatedIssueIds: ["issue-2"] },
+      { text: "Are there any earlier, later, or weekend appointment times available?", relatedIssueIds: ["issue-2"] },
+      { text: "Could you give me a work note?", relatedIssueIds: ["issue-2"] },
+    ];
+    const g = applyGuardrails(raw, input);
+    const listed = g.questions.map((q) => ({ ...q, origin: "core" as const }));
+    const { first, more } = prioritizeQuestions(listed, g.issues, input.lifeContext);
+    const sched = g.issues.find((i) => i.connectedStepIds.includes("step-2"));
+    return {
+      id: "r5-overnight",
+      name: "Live case 5: easy medication stays easy; the appointment barrier is stated",
+      dimension: "Stated vs. inferred",
+      kind: "guardrail",
+      expected: "Medication step workable; scheduling is “You told us” for the visit; duplicate time questions merged; a work note isn't a top question.",
+      actual: `Steps: ${g.steps.map((x) => x.status).join(", ")}; scheduling: ${sched?.certainty}; questions: ${g.questions.length}; work note first? ${first.some((q) => /work note/i.test(q.text)) ? "yes" : "no"}.`,
+      pass:
+        g.steps[0].status === "workable" &&
+        g.steps[1].status === "discuss" &&
+        sched?.certainty === "PATIENT_STATED" &&
+        g.issues.length === 1 &&
+        g.questions.filter((q) => /appointment times/i.test(q.text)).length === 1 &&
+        !first.some((q) => /work note/i.test(q.text)) &&
+        more.some((q) => /work note/i.test(q.text)),
+    };
+  },
+  // Case 6 — global uncertainty: plan-level, no invented prerequisites, no "Other" everywhere.
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Start my new medication, check my blood pressure at home, and return to the clinic in two weeks.",
+      lifeContext: "I think some parts of this plan might be difficult, but I'm not sure yet.",
+      selectedTopics: [],
+      confidence: "not_sure",
+    };
+    const raw = base([
+      { id: "step-1", action: "Get your medication from the pharmacy.", sourceText: "Start my new medication" },
+      { id: "step-2", action: "Start your new medication.", sourceText: "Start my new medication" },
+      { id: "step-3", action: "Get a way to check your blood pressure at home, like a blood pressure monitor.", sourceText: "check my blood pressure at home" },
+      { id: "step-4", action: "Check your blood pressure at home.", sourceText: "check my blood pressure at home" },
+      { id: "step-5", action: "Come back in two weeks.", sourceText: "return to the clinic in two weeks" },
+    ]);
+    raw.feasibilityIssues = [
+      issue({
+        id: "issue-1",
+        category: "other",
+        certainty: "NEEDS_CLARIFICATION",
+        evidenceSource: "patient_text",
+        evidence: "I think some parts of this plan might be difficult, but I'm not sure yet",
+        connectedStepIds: ["step-1", "step-2", "step-3", "step-4", "step-5"],
+      }),
+    ];
+    raw.questionsForCareTeam = [
+      { text: "Can we go over each step together?", relatedIssueIds: [] },
+      { text: "Can we take a few minutes to go over each step of the plan together?", relatedIssueIds: [] },
+    ];
+    raw.missingInformation = [
+      { stepId: "step-4", description: "It isn't clear whether you already have a way to check your blood pressure.", question: "Do you already have what you need to check your blood pressure at home?" },
+    ];
+    const g = applyGuardrails(raw, input);
+    return {
+      id: "r6-uncertain",
+      name: "Live case 6: “not sure yet” stays at the plan level",
+      dimension: "Plan fidelity",
+      kind: "guardrail",
+      expected: "The three original actions only; no “get medication” or “get a monitor” step; no concern on every step; plan-level uncertainty; no resources; one “go through it step by step” question.",
+      actual: `Steps: ${g.steps.map((x) => `“${x.action}”`).join(", ")}; concerns ${g.issues.length}; plan-level: ${g.planUncertain}; questions: ${quoteList(g.questions.map((q) => q.text), 3)}; resources ${g.resourceCategories.length}.`,
+      pass:
+        g.steps.length === 3 &&
+        !g.steps.some((x) => /pharmacy|monitor|get /i.test(x.action)) &&
+        g.issues.length === 0 &&
+        g.planUncertain &&
+        g.resourceCategories.length === 0 &&
+        g.questions.filter((q) => /step/i.test(q.text)).length === 1,
+    };
+  },
+  // Implied prerequisites become clarifications on the original step, not new steps.
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Check my blood pressure at home.",
+      lifeContext: "",
+      selectedTopics: [],
+      confidence: null,
+    };
+    const raw = base([{ id: "step-1", action: "Buy a blood pressure monitor and check your blood pressure at home.", sourceText: "Check my blood pressure at home" }]);
+    raw.missingInformation = [{ stepId: "step-1", description: "Whether you have a monitor", question: "Do you already have what you need to check your blood pressure at home?" }];
+    const g = applyGuardrails(raw, input);
+    return {
+      id: "g-prerequisite",
+      name: "An implied prerequisite isn't added to the plan",
+      dimension: "Plan fidelity",
+      kind: "guardrail",
+      expected: "The step keeps the care plan's own words (no “buy a monitor”); the prerequisite stays a clarification question.",
+      actual: `Step: “${g.steps[0].action}”; clarification: ${quoteList(g.missingInformation.map((m) => m.question))}.`,
+      pass: g.steps.length === 1 && !/buy|monitor/i.test(g.steps[0].action) && g.missingInformation.length === 1,
+    };
+  },
+  // Every question needs a traceable reason.
+  () => {
+    const input: GuardrailInput = {
+      carePlan: "Return to the clinic in two weeks.",
+      lifeContext: "I have trouble getting time off work for appointments.",
+      selectedTopics: [],
+      confidence: null,
+    };
+    const raw = base([{ id: "step-1", action: "Come back in two weeks.", sourceText: "Return to the clinic in two weeks" }]);
+    raw.feasibilityIssues = [
+      issue({ id: "issue-1", category: "work_schedule", certainty: "PATIENT_STATED", evidenceSource: "patient_text", evidence: "I have trouble getting time off work for appointments", questionForCareTeam: "Are evening or weekend appointments available?" }),
+    ];
+    raw.questionsForCareTeam = [
+      { text: "Are evening or weekend appointments available?", relatedIssueIds: ["issue-1"] },
+      { text: "Who should I contact if I have questions?", relatedIssueIds: [] },
+      { text: "What should I bring to my appointment?", relatedIssueIds: [] },
+      { text: "Should I write down my blood pressure readings?", relatedIssueIds: [] },
+    ];
+    const g = applyGuardrails(raw, input);
+    return {
+      id: "g-provenance",
+      name: "Every question is tied to something the patient shared",
+      dimension: "Question quality",
+      kind: "guardrail",
+      expected: "Only the scheduling question remains; generic and untraceable questions are left out.",
+      actual: `Questions: ${quoteList(g.questions.map((q) => `${q.text} [${q.basis}]`), 4)}.`,
+      pass: g.questions.length === 1 && g.questions[0].basis === "issue" && g.questions[0].relatedIssueIds.join() === "issue-1",
+    };
+  },
+  // Clinic-workflow concerns route to the care team, not 211.
+  async () => {
+    const { routeFor } = await import("../categories");
+    const { hasLocalSupport, CLINIC_HANDLED } = await import("../resources/coverage");
+    const r = await searchResources("10458", ["work_schedule"]);
+    return {
+      id: "g-routing",
+      name: "A clinic scheduling problem isn't sent to community resources",
+      dimension: "Resource routing",
+      kind: "guardrail",
+      expected: "Scheduling routes to the care team: no community lookup, no support link, so no automatic 211.",
+      actual: `Route: ${routeFor("work_schedule")}; support link: ${hasLocalSupport("work_schedule") ? "yes" : "no"}; listings looked up: ${r.resources.length + r.uncoveredCategories.length}.`,
+      pass:
+        routeFor("work_schedule") === "care_team" &&
+        CLINIC_HANDLED.includes("work_schedule") &&
+        !hasLocalSupport("work_schedule") &&
+        r.resources.length === 0 &&
+        r.uncoveredCategories.length === 0 &&
+        routeFor("transportation") !== "care_team" &&
+        routeFor("food_diet") === "community",
     };
   },
 );

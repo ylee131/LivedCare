@@ -40,6 +40,16 @@ const DIMENSIONS = [
   },
   {
     icon: ShieldCheck,
+    title: "Question quality",
+    body: "Every question traces to something the patient shared — no generic filler, no near-duplicates, and none when there's nothing to ask.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Resource routing",
+    body: "Clinic problems (like scheduling) go to the care team, not to community resources or 211.",
+  },
+  {
+    icon: ShieldCheck,
     title: "Resource hallucination",
     body: "The AI must never name organizations, links, phone numbers, or eligibility rules.",
   },

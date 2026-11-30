@@ -5,7 +5,7 @@
  *
  *   npm run eval:live
  *
- * Requires ANTHROPIC_API_KEY (reads .env.local). Makes ~12 model calls.
+ * Requires ANTHROPIC_API_KEY (reads .env.local). Makes ~19 model calls.
  */
 import { writeFileSync } from "node:fs";
 import { runLiveSuite } from "../src/lib/eval/live-suite";
@@ -15,7 +15,7 @@ async function main() {
     console.error("ANTHROPIC_API_KEY is not set. Add it to .env.local first.");
     process.exit(1);
   }
-  console.log("Running live evaluation (about 12 model calls)…\n");
+  console.log("Running live evaluation (about 19 model calls)…\n");
   const run = await runLiveSuite();
   for (const o of run.outcomes) {
     const g = o.pass ? "PASS" : "FAIL";

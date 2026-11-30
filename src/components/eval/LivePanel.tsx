@@ -70,7 +70,7 @@ export function LivePanel({ recorded }: { recorded: EvalRun | null }) {
                     ? "Add an ANTHROPIC_API_KEY to run these tests against the real model."
                     : !status.allowed
                       ? "Live tests are turned off on this deployment (set ENABLE_LIVE_EVALUATION=true)."
-                      : `${status.testCount} tests, about 12 AI calls. Takes 1–2 minutes.`}
+                      : `${status.testCount} tests, about 19 AI calls. Takes 1–2 minutes.`}
               </p>
             </>
           )}

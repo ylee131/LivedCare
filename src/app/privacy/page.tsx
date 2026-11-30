@@ -79,8 +79,8 @@ export default function PrivacyPage() {
             ))}
           </ol>
           <p className="mt-3 text-[0.95rem] leading-relaxed text-ink-soft">
-            On copies of LivedCare where live AI isn&apos;t set up, the built-in examples use pre-written results and
-            nothing is sent to Anthropic.
+            On copies of LivedCare where live AI isn&apos;t set up, nothing is sent to Anthropic and a Care Plan Check
+            can&apos;t be made.
           </p>
         </Section>
 

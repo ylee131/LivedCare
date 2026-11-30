@@ -55,7 +55,7 @@ The goal is **not** compliance. It is a patient who arrives at their next visit 
 A calm, mobile-first guided flow (not a chatbot):
 
 0. **Before you continue.** A short orientation, shown once per browser tab, covering three things: keep it de-identified, use it to prepare rather than replace care, and your text is processed by Anthropic's API. It is not legal or HIPAA consent.
-1. **Your care plan.** Paste instructions or describe them in plain words. A privacy reminder sits right above the text box.
+1. **Your care plan.** Paste instructions or describe them in plain words. A privacy reminder sits right above the text box. "Not sure what to enter?" offers three made-up examples (high blood pressure, physical therapy, type 2 diabetes) that only fill in the boxes and are clearly labeled as examples.
 2. **Your life.** Free text, optional "I want to think about this" topics, and a confidence check. If the text looks like it contains an email, phone number, ID number, address and so on, submission **pauses** so the patient can edit. Nothing is sent automatically.
 3. **Your Care Plan Check**, presented as *a conversation guide, not a new care plan*:
    - **Plan at a glance** plus the reminder "This is a conversation guide, not a new care plan."
@@ -176,7 +176,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Edit `.env.local` and set `ANTHROPIC_API_KEY` (from https://console.anthropic.com/). Without a key, the app still runs and the three built-in examples show labeled sample results.
+Edit `.env.local` and set `ANTHROPIC_API_KEY` (from https://console.anthropic.com/). Without a key, the app still runs, but it can't create a Care Plan Check; the guardrail tests and the evaluation page still work.
 
 ```bash
 npm run dev
@@ -196,12 +196,12 @@ Runs typecheck, lint, and unit tests, including the guardrail evaluation suite.
 npm run eval:live
 ```
 
-Runs the live model evaluation (~12 model calls). It needs a key, and it records results that `/evaluation` displays.
+Runs the live model evaluation (~19 model calls). It needs a key, and it records results that `/evaluation` displays.
 
 ## Deployment (Vercel)
 
 1. Push this repository to GitHub and import it at https://vercel.com/new. The framework is detected automatically.
-2. In **Project → Settings → Environment Variables**, add `ANTHROPIC_API_KEY`. Optionally add `ENABLE_LIVE_EVALUATION=true` to allow the live-test button on `/evaluation` (each click costs ~12 model calls).
+2. In **Project → Settings → Environment Variables**, add `ANTHROPIC_API_KEY`. Optionally add `ENABLE_LIVE_EVALUATION=true` to allow the live-test button on `/evaluation` (each click costs ~19 model calls).
 3. Deploy. The analysis route runs as a serverless function (`maxDuration` 120s; the live evaluation route uses 300s and may need a paid plan).
 
 Never commit `.env.local`.

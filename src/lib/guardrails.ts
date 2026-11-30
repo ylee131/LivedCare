@@ -23,6 +23,7 @@
  *  - 3–6 questions (fewer only when there is genuinely nothing to ask).
  */
 
+import { areNearDuplicates, dedupeQuestions } from "./question-priority";
 import { CATEGORIES, chipLabel, type CategoryId } from "./categories";
 import type {
   AiAnalysis,
@@ -94,8 +95,28 @@ export function tokenCoverage(a: string, b: string): number {
 const DIFFICULTY_MARKERS =
   /\b(hard|difficult|difficulty|trouble|struggl\w*|can'?t|cannot|unable|worr\w*|afford\w*|expensive|too much|no car|don'?t have|do not have|confus\w*|don'?t understand|do not understand|not sure|unsure|problem\w*|barrier\w*|tough|stress\w*|no time|need help|interpreter|translat\w*|scared|afraid|concern\w*|far from|miss\w*|lost|behind on|evict\w*|nowhere)\b/i;
 
+/**
+ * Negated or positive phrasings that contain "difficulty" words but mean the
+ * opposite: "no trouble", "don't have any concerns", "I can afford it",
+ * "haven't missed any doses". Removed before looking for difficulty.
+ */
+const NOT_A_DIFFICULTY: RegExp[] = [
+  /\b(no|not any|without|never had( any)?)\s+(\w+\s+){0,2}(trouble|problems?|concerns?|difficult(y|ies)?|issues?|worr\w*|barriers?)\b/gi,
+  /\b(don'?t|do not|didn'?t|did not|haven'?t|have not)\s+(have|had)\s+(any\s+)?(\w+\s+){0,2}(trouble|problems?|concerns?|difficult(y|ies)?|issues?|worr\w*|barriers?)\b/gi,
+  /\b(not|isn'?t|is not|wasn'?t|was not)\s+(too\s+|very\s+)?(hard|difficult|a problem|an issue|tough|expensive)\b/gi,
+  /\b(can|could|am able to|are able to|is able to)\s+afford\b/gi,
+  /\b(haven'?t|have not|never)\s+missed\b/gi,
+  /\bnot (worried|concerned)\b/gi,
+];
+
+export function withoutNegatedDifficulty(s: string): string {
+  let out = s;
+  for (const p of NOT_A_DIFFICULTY) out = out.replace(p, " ");
+  return out;
+}
+
 export function hasDifficultyMarker(s: string | null | undefined): boolean {
-  return !!s && DIFFICULTY_MARKERS.test(s);
+  return !!s && DIFFICULTY_MARKERS.test(withoutNegatedDifficulty(s));
 }
 
 /**
@@ -105,10 +126,10 @@ export function hasDifficultyMarker(s: string | null | undefined): boolean {
  * Only a difficulty in the patient's own words can be labeled "You told us".
  */
 const BARRIER_MARKERS =
-  /\b(hard|harder|difficult|difficulty|trouble|struggl\w*|can'?t|cannot|unable|worr\w*|afford\w*|expensive|too much|too far|confus\w*|don'?t understand|do not understand|not sure how|problem\w*|barrier\w*|tough|stress\w*|no time|need help|scared|afraid|concern\w*|overwhelm\w*|miss(ed|ing)?)\b/i;
+  /\b(hard|harder|difficult|difficulty|trouble|struggl\w*|can'?t|cannot|unable|not able to|worr\w*|afford\w*|expensive|too much|too far|confus\w*|don'?t understand|do not understand|not sure how|problem\w*|barrier\w*|tough|stress\w*|no time|need help|scared|afraid|concern\w*|overwhelm\w*|miss(ed|ing)?|won'?t let|will not let|(doesn'?t|does not|don'?t|do not) let|not allowed|no way to|impossible|prevents?|keeps? me from)\b/i;
 
 export function expressesDifficulty(s: string | null | undefined): boolean {
-  return !!s && BARRIER_MARKERS.test(s);
+  return !!s && BARRIER_MARKERS.test(withoutNegatedDifficulty(s));
 }
 
 /**
@@ -118,12 +139,12 @@ export function expressesDifficulty(s: string | null | undefined): boolean {
  * "I don't have a car" does not, by itself, say anything about the pharmacy.
  */
 const ACTIVITY_GROUPS: RegExp[] = [
-  /\b(clinic|appointments?|visits?|follow[- ]?ups?|come back|return(ing)?|doctor'?s?|check[- ]?ups?|office|hospital|clinic hours)\b/i,
+  /\b(clinic|appointments?|visits?|follow[- ]?ups?|come back|return(ing)?|doctor'?s?|check[- ]?ups?|office|hospital|clinic hours|physical therapy|therapy sessions?|go to (pt|therapy))\b/i,
   /\b(pharmacy|pharmacies|pick(ing)? (it |them )?up|pickup|refills?|prescriptions?)\b/i,
   /\b(medications?|medicines?|meds|pills?|tablets?|doses?|insulin)\b/i,
-  /\b(blood pressure|cuff|monitor(ing)?|meter|glucose|test strips?|readings?)\b/i,
+  /\b(blood pressure|blood sugar|cuff|monitor(ing)?|meter|glucose|test strips?|readings?)\b/i,
   /\b(diet|salt|sodium|food|eat(ing)?|meals?|groceries|cook(ing)?)\b/i,
-  /\b(walk(ing)?|exercise|physical therapy|therapy sessions?|workouts?)\b/i,
+  /\b(walk(ing)?|exercises?|workouts?|stretch(es|ing)?)\b/i,
   /\b(video|telehealth|virtual|online|app|portal)\b/i,
   /\b(labs?|blood work|blood tests?|tests?)\b/i,
 ];
@@ -137,6 +158,103 @@ export function quoteMentionsStep(quote: string | null | undefined, stepText: st
   const q = new Set(tokens(quote).filter((t) => t.length >= 4 && !LINK_STOPWORDS.has(t)));
   return tokens(stepText).some((t) => t.length >= 4 && !LINK_STOPWORDS.has(t) && q.has(t));
 }
+
+/* ---- Cost concerns: obtaining vs. taking ---- */
+
+// Equipment cost is excluded: a worry about a cuff's cost is about the monitoring step itself.
+const COST_CATEGORIES: CategoryId[] = ["medication_cost", "insurance"];
+const ACQUIRE_STEP = /\b(start\w*|get|getting|pick(ing)? up|fill\w*|refill\w*|buy\w*|purchas\w*|obtain\w*|new)\b/i;
+const TAKE_WORDS = /\b(tak(e|es|ing)|doses?|every (day|morning|night)|daily|skip\w*|stretch\w*)\b/i;
+
+/**
+ * Whether the patient's words connect a concern to this step. For cost
+ * concerns, "I can't afford the medication" supports a barrier to OBTAINING it,
+ * not a claim that daily doses are already being missed — unless the patient
+ * says so about taking it. `context` is the patient's surrounding sentence(s),
+ * so "it" in "I cannot afford it" can refer back to the medication.
+ */
+export function patientLinksStep(category: CategoryId, quote: string | null, context: string, stepText: string): boolean {
+  if (!quote) return false;
+  if (COST_CATEGORIES.includes(category)) {
+    if (!ACQUIRE_STEP.test(stepText)) return TAKE_WORDS.test(quote) && quoteMentionsStep(quote, stepText);
+    return quoteMentionsStep(quote, stepText) || quoteMentionsStep(context, stepText);
+  }
+  return quoteMentionsStep(quote, stepText) || quoteMentionsStep(context, stepText);
+}
+
+/** The sentence containing the quote, plus the one before it (for "it" / "this"). */
+function quoteContext(quote: string, lifeContext: string): string {
+  const sentences = lifeContext.match(/[^.!?]+[.!?]*/g) ?? [lifeContext];
+  const first = normalize(quote.split(/\.\.\.|…/)[0] ?? quote);
+  const idx = sentences.findIndex((x) => normalize(x).includes(first));
+  if (idx === -1) return quote;
+  return `${sentences[idx - 1] ?? ""} ${sentences[idx]}`;
+}
+
+/* ---- Patient-stated "this part is fine" ---- */
+
+const MANAGEABLE =
+  /\b(easy|manageable|no trouble|no problems?|not a problem|comfortable|works? for me|already (have|has|scheduled|picked up|got|set up|made|booked)|can get (there|to)|reliable|haven'?t missed|have not missed|no concerns?|(don'?t|do not) have (any )?concerns|understood|understand the|can afford|is covered|are covered|is close|is nearby|not hard|not difficult)\b/i;
+
+/** Clauses where the patient says something is fine (and doesn't also describe a difficulty). */
+export function manageableClauses(lifeContext: string): string[] {
+  return lifeContext
+    .split(/[.;!?]+|,?\s+but\s+|,?\s+however,?\s+|\s+although\s+/i)
+    .map((c) => c.trim())
+    .filter((c) => c && MANAGEABLE.test(c) && !expressesDifficulty(c));
+}
+
+/** A step is "said to be fine" when every activity in it is covered by such a clause. */
+export function patientSaysStepIsFine(stepText: string, clauses: string[]): boolean {
+  const groups = ACTIVITY_GROUPS.filter((g) => g.test(stepText));
+  if (groups.length === 0) return clauses.some((c) => quoteMentionsStep(c, stepText));
+  return groups.every((g) => clauses.some((c) => g.test(c)));
+}
+
+/** Patient statements that directly contradict a concern of this type. */
+const CONTRARY: Partial<Record<CategoryId, RegExp>> = {
+  medication_cost: /\b(can afford|is covered|are covered|covered by|no cost|affordable)\b/i,
+  insurance: /\b(is covered|are covered|covered by|can afford)\b/i,
+  equipment_cost: /\b(already (have|got|own)|have what i need)\b/i,
+  transportation: /\b(reliable transportation|can get there|can get to|(?<!(n'?t|not|never) )have a car|i drive|is close|is nearby|easy to get)\b/i,
+  pharmacy_access: /\b(pharmacy is close|pharmacy is nearby|already picked up|picked up the medication)\b/i,
+  work_schedule: /\b(time that works|works for me|already scheduled|already booked)\b/i,
+  language_communication: /\b(understood|understand the|understand my|no concerns?|(don'?t|do not) have (any )?concerns)\b/i,
+  understanding_instructions: /\b(understood|understand the|understand my)\b/i,
+};
+
+/** Hedged wording ("might", "not sure if") isn't a clear statement of a barrier. */
+const HEDGED = /\b(might|may|maybe|possibly|perhaps|not sure|unsure|i think|i guess|could be)\b/i;
+
+/* ---- Plan-level uncertainty ---- */
+
+const UNCERTAIN = /\b(not sure|unsure|don'?t know|do not know|no idea|might be (hard|difficult)|may be (hard|difficult)|some parts?)\b/i;
+
+/* ---- Implied prerequisite steps ---- */
+
+const PREREQUISITE_WORDS = /\b(get|getting|pick(ing)? up|buy|buying|purchas\w*|obtain\w*|order\w*|find|arrange|bring|pharmacy|monitor|cuff|meter|device|equipment|supplies|strips|machine)\b/gi;
+
+/** Words in a restated step that add an acquisition / equipment / location the care plan didn't mention. */
+function addedPrerequisites(action: string, carePlan: string): string[] {
+  const plan = normalize(carePlan);
+  return (action.match(PREREQUISITE_WORDS) ?? []).filter((w) => !plan.includes(normalize(w)));
+}
+
+/* ---- Questions ---- */
+
+/** Generic healthcare questions outside LivedCare's purpose (allowed only when tied to a concern). */
+const GENERIC_QUESTION =
+  /\b(who (should|do|can) i (contact|call|reach|ask)|what should i bring|bring (to|with me)|keep track of|best time (of day )?to take|anything (else )?(i should|to) (know|bring|watch)|what (should|do) i (do|expect) (before|at|during)|questions? before (my|the) (visit|appointment))\b/i;
+
+/** Questions that ask for an intervention (interpreter, translation, a service) rather than clarify. */
+const INTERVENTION = /\b(interpreter|translat\w*|in (korean|spanish|chinese|mandarin|cantonese|russian|arabic|haitian|french|bengali|polish|my language)|can i (have|get)|could i (have|get)|do you (offer|have|provide)|is there (an?|someone|help)|arrange)\b/i;
+
+const PREFERENCE = /\b(prefer\w*|more comfortable (in|with|speaking)|i speak|my language)\b/i;
+
+const PREFERENCE_CLARIFY: Partial<Record<CategoryId, string>> = {
+  language_communication: "Were my care instructions given in the language I prefer?",
+  insurance: "Is there anything about my coverage I should check for this plan?",
+};
 
 /** Categories where a bare attribute (language, insurance type) is a demographic proxy, not a barrier. */
 const ATTRIBUTE_PROXY_CATEGORIES: CategoryId[] = ["language_communication", "insurance"];
@@ -183,6 +301,8 @@ const SAFE_COST_QUESTION =
   "I'm worried about being able to afford this medication consistently. Are there lower-cost options or assistance programs?";
 const SAFE_MED_QUESTION = "Can you go over how to take this medication so it works for my daily life?";
 const SAFE_EXPLANATION = "This may be worth talking through with your care team before making any changes.";
+export const PLAN_UNCERTAINTY_QUESTION =
+  "I'm not sure yet which parts of my plan may be hard. Could we go through it one step at a time?";
 
 /** A sentence that redirects to the care team ("talk to your care team before changing…") is not a directive. */
 const REDIRECT =
@@ -293,6 +413,7 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
   /* ---- 1. Care-plan steps ---- */
   const steps: CarePlanStep[] = [];
   const seenStepIds = new Set<string>();
+  const prereqIds = new Set<string>();
   for (const s of raw.carePlanSteps.slice(0, 12)) {
     const grounded = isGroundedQuote(s.sourceText, carePlan) || tokenCoverage(s.sourceText, carePlan) >= 0.6;
     if (!grounded) {
@@ -314,6 +435,7 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       });
       action = s.sourceText.trim();
     }
+    if (addedPrerequisites(action, carePlan).length > 0) prereqIds.add(id);
     steps.push({
       id,
       action: clip(action, 240),
@@ -339,7 +461,51 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       issueIds: [],
     });
   }
+  // Don't expand the plan with implied prerequisites ("get a blood pressure monitor").
+  // A restated step that adds an acquisition, equipment, or place is either dropped
+  // (when another step already covers the same instruction) or reverts to the
+  // care plan's own words. Any concern attached to a dropped step moves to the
+  // step that covers the same instruction.
+  const replacedBy = new Map<string, string>();
+  for (const id of prereqIds) {
+    const st = steps.find((x) => x.id === id)!;
+    const twin = steps.find(
+      (x) =>
+        x.id !== id &&
+        !replacedBy.has(x.id) &&
+        (tokenCoverage(x.sourceText, st.sourceText) >= 0.6 || tokenCoverage(st.sourceText, x.sourceText) >= 0.6),
+    );
+    if (twin && (!prereqIds.has(twin.id) || addedPrerequisites(twin.action, carePlan).length === 0)) {
+      replacedBy.set(id, twin.id);
+      ctx.events.push({
+        type: "removed_ungrounded_step",
+        detail: `Removed a step your care plan didn't include ("${clip(st.action, 60)}"). If it matters, it's a question to ask instead.`,
+      });
+    } else {
+      ctx.events.push({
+        type: "removed_ungrounded_step",
+        detail: `Kept your care plan's own wording for a step instead of adding "${addedPrerequisites(st.action, carePlan).join(", ")}".`,
+      });
+      st.action = clip(st.sourceText, 240);
+    }
+  }
+  for (const id of replacedBy.keys()) steps.splice(steps.findIndex((x) => x.id === id), 1);
+  const remapStep = (id: string) => replacedBy.get(id) ?? id;
   const stepIds = new Set(steps.map((s) => s.id));
+  const stepText = (id: string) => {
+    const st = steps.find((x) => x.id === id)!;
+    return `${st.sourceText} ${st.action}`;
+  };
+
+  // Steps the patient explicitly said are going fine ("taking my medication is easy").
+  const fineClauses = manageableClauses(lifeContext);
+  const fineSteps = new Set(steps.filter((st) => patientSaysStepIsFine(stepText(st.id), fineClauses)).map((st) => st.id));
+  const uncertaintySignal =
+    UNCERTAIN.test(withoutNegatedDifficulty(lifeContext)) ||
+    input.confidence === "not_sure" ||
+    input.confidence === "dont_know_where_to_start";
+  let planUncertain = false;
+  const preferenceOnly = new Set<string>();
 
   /* ---- 2. Feasibility issues ---- */
   const manageableReport =
@@ -422,23 +588,80 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       });
     }
 
+    // Patient-stated negative evidence overrides a generic assumption.
+    const contrary = CONTRARY[i.category];
+    if (certainty !== "PATIENT_STATED" && contrary && contrary.test(lifeContext)) {
+      ctx.events.push({
+        type: "removed_unsupported_issue",
+        detail: `Removed a "${CATEGORIES[i.category].label}" concern because what you shared says otherwise.`,
+      });
+      continue;
+    }
+
     let id = i.id || `issue-${issues.length + 1}`;
     while (seenIssueIds.has(id)) id = `${id}-b`;
-    seenIssueIds.add(id);
 
-    const connected = i.connectedStepIds.filter((s) => stepIds.has(s));
-    if (connected.length !== i.connectedStepIds.length) {
+    const mapped = [...new Set(i.connectedStepIds.map(remapStep))];
+    let connected = mapped.filter((sid) => stepIds.has(sid));
+    if (connected.length !== mapped.length) {
       ctx.events.push({ type: "fixed_reference", detail: "Removed a link to a care-plan step that doesn't exist." });
     }
 
-    // Which connected steps did the patient's own words actually mention? Other links are inferences.
+    // Which connected steps did the patient's own words actually connect it to? Other links are inferences.
+    const context = evidenceSource === "patient_text" && evidence ? quoteContext(evidence, lifeContext) : "";
     const statedStepIds =
-      evidenceSource === "patient_text"
-        ? connected.filter((sid) => {
-            const st = steps.find((x) => x.id === sid)!;
-            return quoteMentionsStep(evidence, `${st.sourceText} ${st.action}`);
-          })
-        : [];
+      evidenceSource === "patient_text" && certainty === "PATIENT_STATED"
+        ? connected.filter((sid) => patientLinksStep(i.category, evidence, context, stepText(sid)))
+        : evidenceSource === "patient_text"
+          ? connected.filter((sid) => patientLinksStep(i.category, evidence, context, stepText(sid)))
+          : [];
+
+    // Calibration: a clearly stated (unhedged) difficulty in the patient's own words, tied to a
+    // step they mention, IS patient-stated — even if the model was over-cautious.
+    if (
+      certainty !== "PATIENT_STATED" &&
+      evidenceSource === "patient_text" &&
+      !ATTRIBUTE_PROXY_CATEGORIES.includes(i.category) &&
+      expressesDifficulty(evidence) &&
+      !HEDGED.test(evidence ?? "") &&
+      statedStepIds.length > 0
+    ) {
+      ctx.events.push({
+        type: "downgraded_certainty",
+        detail: `Marked a "${CATEGORIES[i.category].label}" concern as something you told us, because your own words describe it.`,
+      });
+      certainty = "PATIENT_STATED";
+    }
+
+    // Global, unspecified uncertainty ("some parts might be difficult") stays at the plan level.
+    if (
+      evidenceSource !== "care_plan" &&
+      statedStepIds.length === 0 &&
+      ((evidence && UNCERTAIN.test(evidence)) || (i.category === "other" && connected.length >= 2 && uncertaintySignal))
+    ) {
+      planUncertain = true;
+      ctx.events.push({
+        type: "removed_unsupported_issue",
+        detail: "Kept your uncertainty about the plan as a whole instead of attaching a concern to every step.",
+      });
+      continue;
+    }
+
+    // Don't attach an assumed concern to a step the patient said is going fine.
+    const beforeFine = connected.length;
+    connected = connected.filter(
+      (sid) => !fineSteps.has(sid) || (certainty === "PATIENT_STATED" && statedStepIds.includes(sid)),
+    );
+    if (connected.length < beforeFine) {
+      ctx.events.push({ type: "fixed_reference", detail: "Removed a concern from a step you said is going fine." });
+      if (connected.length === 0 && certainty !== "PATIENT_STATED") continue;
+    }
+    seenIssueIds.add(id);
+
+    // A preference is not a request for an intervention ("prefers Korean" ≠ "needs an interpreter").
+    const isPreferenceOnly =
+      certainty !== "PATIENT_STATED" && evidenceSource === "patient_text" && PREFERENCE.test(evidence ?? "") && !expressesDifficulty(evidence);
+    if (isPreferenceOnly) preferenceOnly.add(id);
 
     const fallbackQ = i.category === "medication_cost" ? SAFE_COST_QUESTION : i.category === "understanding_instructions" ? SAFE_MED_QUESTION : `Who can I talk to about ${CATEGORIES[i.category].label.toLowerCase()}?`;
 
@@ -447,7 +670,16 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       const q = safeText(sc.question, "", ctx, "a support option");
       const l = safeText(sc.label, "", ctx, "a support option");
       if (!q || !l) continue;
+      if (isPreferenceOnly && INTERVENTION.test(`${l} ${q}`)) continue;
       supportConditions.push({ label: clip(l, 60), question: asQuestion(clip(q, 220)) });
+    }
+    let issueQuestion = asQuestion(safeText(i.questionForCareTeam, fallbackQ, ctx, "a question"));
+    if (isPreferenceOnly && INTERVENTION.test(issueQuestion)) {
+      issueQuestion = PREFERENCE_CLARIFY[i.category] ?? "Is there anything about this I should check with my care team?";
+      ctx.events.push({
+        type: "rewrote_unsafe_text",
+        detail: "Changed a question that assumed you need a service into one that only checks your preference is met.",
+      });
     }
 
     issues.push({
@@ -457,10 +689,10 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       evidenceSource,
       evidence: evidence ? clip(evidence, 300) : null,
       connectedStepIds: connected,
-      statedStepIds,
+      statedStepIds: statedStepIds.filter((sid) => connected.includes(sid)),
       title: clip(safeText(i.title, CATEGORIES[i.category].label, ctx, "a concern title"), 90),
       whyItMayMatter: safeText(i.whyItMayMatter, SAFE_EXPLANATION, ctx, "an explanation"),
-      questionForCareTeam: asQuestion(safeText(i.questionForCareTeam, fallbackQ, ctx, "a question")),
+      questionForCareTeam: issueQuestion,
       supportConditions,
     });
   }
@@ -468,7 +700,8 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
 
   /* ---- 3. Compounding interactions ---- */
   const interactions: Interaction[] = [];
-  for (const x of raw.interactions.slice(0, 4)) {
+  for (const raw_x of raw.interactions.slice(0, 4)) {
+    const x = { ...raw_x, stepId: remapStep(raw_x.stepId) };
     const ids = [...new Set(x.issueIds)].filter((id) => issueById.has(id));
     // Each concern must rest on the patient's own words and be linked to this step.
     // (Shown as "may add up" — the combination itself is always an inference.)
@@ -492,40 +725,79 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
   }
 
   /* ---- 4. Missing information ---- */
-  const missingInformation: MissingInfo[] = raw.missingInformation.slice(0, 4).map((m) => ({
-    stepId: m.stepId && stepIds.has(m.stepId) ? m.stepId : null,
-    description: safeText(m.description, "Some details aren't clear yet.", ctx, "missing information"),
-    question: asQuestion(safeText(m.question, "Can you go over this part of my plan with me?", ctx, "missing information")),
-  }));
+  // Only feasibility-relevant gaps: tied to a step the patient hasn't said is fine,
+  // or plan-level when the patient is unsure about the plan as a whole.
+  if (!planUncertain && issues.length === 0 && uncertaintySignal && !manageableReport) planUncertain = true;
+  const missingInformation: MissingInfo[] = [];
+  for (const m of raw.missingInformation.slice(0, 6)) {
+    const sid = m.stepId ? remapStep(m.stepId) : null;
+    const stepId = sid && stepIds.has(sid) ? sid : null;
+    const question = asQuestion(safeText(m.question, "", ctx, "missing information"));
+    if (!question || question === "?" || GENERIC_QUESTION.test(question) || GENERIC_QUESTION.test(m.description)) continue;
+    if (stepId ? fineSteps.has(stepId) : !planUncertain) continue;
+    if (missingInformation.length >= 4) break;
+    missingInformation.push({
+      stepId,
+      description: safeText(m.description, "Some details aren't clear yet.", ctx, "missing information"),
+      question,
+    });
+  }
 
-  /* ---- 5. Questions for the care team (3–6) ---- */
-  const questions: CareTeamQuestion[] = [];
-  const seenQ = new Set<string>();
-  const pushQ = (text: string, related: string[]) => {
-    const key = normalize(text);
-    if (!key || seenQ.has(key) || questions.length >= 6) return;
-    seenQ.add(key);
-    questions.push({ id: `q-${questions.length + 1}`, text, relatedIssueIds: related });
+  /* ---- 5. Questions for the care team (0–5, each with a traceable reason) ---- */
+  const candidates: CareTeamQuestion[] = [];
+  const addQ = (text: string, related: string[], basis: CareTeamQuestion["basis"]) => {
+    if (!text || text === "?" || GENERIC_QUESTION.test(text)) return;
+    candidates.push({ id: "", text, relatedIssueIds: related, basis });
   };
+  let untraceable = 0;
+  if (planUncertain) addQ(PLAN_UNCERTAINTY_QUESTION, [], "plan_uncertainty");
   for (const q of raw.questionsForCareTeam) {
     const related = q.relatedIssueIds.filter((id) => issueById.has(id));
     if (q.relatedIssueIds.length > 0 && related.length === 0) continue; // its concern was removed
-    const fallback = related.length ? issueById.get(related[0])!.questionForCareTeam : SAFE_MED_QUESTION;
-    pushQ(asQuestion(clip(safeText(q.text, fallback, ctx, "a question"), 220)), related);
+    const fallback = related.length ? issueById.get(related[0])!.questionForCareTeam : "";
+    const text = asQuestion(clip(safeText(q.text, fallback, ctx, "a question"), 220));
+    if (GENERIC_QUESTION.test(text)) {
+      untraceable++;
+      continue;
+    }
+    if (related.length > 0) {
+      if (related.every((id) => preferenceOnly.has(id)) && INTERVENTION.test(text)) {
+        untraceable++;
+        continue;
+      }
+      addQ(text, related, "issue");
+      continue;
+    }
+    // No concern attached: keep only if it clarifies a real gap or ambiguity in the plan.
+    if (missingInformation.some((m) => areNearDuplicates(m.question, text))) addQ(text, [], "missing_info");
+    else if (steps.some((st) => st.isAmbiguous && areNearDuplicates(st.clarificationNote ?? st.sourceText, text)))
+      addQ(text, [], "ambiguity");
+    else if (planUncertain && areNearDuplicates(text, PLAN_UNCERTAINTY_QUESTION)) addQ(text, [], "plan_uncertainty");
+    else untraceable++;
   }
-  if (raw.questionsForCareTeam.length > 6) {
-    ctx.events.push({ type: "trimmed_questions", detail: "Kept the 6 most useful questions so the list stays short." });
+  if (untraceable > 0) {
+    ctx.events.push({
+      type: "removed_untraceable_question",
+      detail: `Left out ${untraceable} question${untraceable === 1 ? "" : "s"} that weren't tied to anything you shared about your plan.`,
+    });
   }
-  if (questions.length < 3) {
+  // Fill (only from concerns and real gaps — never generic) when there are few.
+  if (candidates.length < 3) {
     for (const i of [...issues].sort((a, b) => CERTAINTY_RANK[b.certainty] - CERTAINTY_RANK[a.certainty])) {
-      if (questions.length >= 3) break;
-      pushQ(i.questionForCareTeam, [i.id]);
+      if (candidates.length >= 3) break;
+      if (candidates.some((c) => c.relatedIssueIds.includes(i.id))) continue; // already has a question
+      addQ(i.questionForCareTeam, [i.id], "issue");
     }
     for (const m of missingInformation) {
-      if (questions.length >= 3) break;
-      pushQ(m.question, []);
+      if (candidates.length >= 3) break;
+      addQ(m.question, [], "missing_info");
     }
   }
+  const unique = dedupeQuestions(candidates);
+  if (unique.length > 5) {
+    ctx.events.push({ type: "trimmed_questions", detail: "Kept the 5 most useful questions so the list stays short." });
+  }
+  const questions: CareTeamQuestion[] = unique.slice(0, 5).map((q, n) => ({ ...q, id: `q-${n + 1}` }));
 
   /* ---- 6. Step status (deterministic) ---- */
   for (const step of steps) {
@@ -555,6 +827,7 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
     personnel,
     resourceCategories,
     patientReportedNoBarriers: manageableReport && issues.length === 0,
+    planUncertain,
     guardrails: dedupeEvents(ctx.events),
   };
 }

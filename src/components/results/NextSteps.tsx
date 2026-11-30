@@ -19,12 +19,15 @@ interface Pathway {
 export function NextSteps({
   questionCount,
   roleCount,
+  showSupport = true,
   onAsk,
   onPeople,
   onSupport,
 }: {
   questionCount: number;
   roleCount: number;
+  /** Only when a concern suits community or social-service help. */
+  showSupport?: boolean;
   onAsk: () => void;
   onPeople: () => void;
   onSupport: () => void;
@@ -52,15 +55,15 @@ export function NextSteps({
           },
         ]
       : []),
-    {
+    ...(!showSupport ? [] : [{
       id: "support",
       icon: MapPin,
       title: "Find support near me",
       body: "Explore resource listings related to what you shared — or talk to a person.",
       meta: "Uses your ZIP code only",
-      tone: "warm",
+      tone: "warm" as const,
       onSelect: onSupport,
-    },
+    }]),
   ];
 
   return (
@@ -69,7 +72,7 @@ export function NextSteps({
       <h2 id="next-title" className="mt-1 text-2xl font-bold tracking-tight sm:text-[1.7rem]">
         Your next steps
       </h2>
-      <ul className={`mt-5 grid gap-3 ${pathways.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+      <ul className={`mt-5 grid gap-3 ${pathways.length === 3 ? "md:grid-cols-3" : pathways.length === 2 ? "md:grid-cols-2" : "md:grid-cols-1"}`}>
         {pathways.map((p) => (
           <li key={p.id}>
             <button

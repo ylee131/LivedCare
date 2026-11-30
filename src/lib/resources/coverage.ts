@@ -6,11 +6,11 @@
  * Based only on the always-on curated listings; optional live providers
  * (e.g. NYC Open Data) can only add to this, never remove from it.
  */
-import type { CategoryId } from "../categories";
+import { CATEGORY_IDS, routeFor, type CategoryId } from "../categories";
 import { LOCAL_RESOURCES } from "./verified-local";
 
-/** Concerns usually handled inside the clinic (interpreters, instructions, visit technology), not by community programs. */
-export const CLINIC_HANDLED: CategoryId[] = ["understanding_instructions", "language_communication", "technology_telehealth"];
+/** Concerns usually handled by the care team / clinic workflow, not by community programs. */
+export const CLINIC_HANDLED: CategoryId[] = CATEGORY_IDS.filter((c) => routeFor(c) === "care_team");
 
 const COVERED = new Set<CategoryId>(LOCAL_RESOURCES.flatMap((r) => r.categories));
 

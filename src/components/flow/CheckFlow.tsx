@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChipId, ConfidenceId } from "@/lib/categories";
-import { DEMO_CASES } from "@/lib/examples";
+import { findPatientExample } from "@/lib/patient-examples";
 import { detectIdentifyingInfo, firstIdentifierMatch, type PiiFinding } from "@/lib/privacy";
 import type { AnalysisResult } from "@/lib/schema";
 import { Results } from "../results/Results";
@@ -23,6 +23,12 @@ export interface FlowInput {
 }
 
 const EMPTY: FlowInput = { carePlan: "", lifeContext: "", selectedTopics: [], confidence: null };
+
+export interface ExampleState {
+  title: string;
+  /** True once the patient has changed any of the example's inputs. */
+  edited: boolean;
+}
 
 export interface FlowError {
   message: string;
@@ -67,7 +73,7 @@ export function CheckFlow() {
   const params = useSearchParams();
   const [phase, setPhase] = useState<Phase | null>(null);
   const [input, setInput] = useState<FlowInput>(EMPTY);
-  const [loadedExample, setLoadedExample] = useState<string | null>(null);
+  const [exampleId, setExampleId] = useState<string | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<FlowError | null>(null);
   const [check, setCheck] = useState<PendingCheck | null>(null);
@@ -76,15 +82,15 @@ export function CheckFlow() {
   const started = useRef(false);
 
   const applyExample = useCallback((id: string) => {
-    const demo = DEMO_CASES.find((d) => d.id === id);
-    if (!demo) return false;
+    const ex = findPatientExample(id);
+    if (!ex) return false;
     setInput({
-      carePlan: demo.input.carePlan,
-      lifeContext: demo.input.lifeContext,
-      selectedTopics: demo.input.selectedTopics as ChipId[],
-      confidence: demo.input.confidence as ConfidenceId | null,
+      carePlan: ex.carePlan,
+      lifeContext: ex.lifeContext,
+      selectedTopics: ex.selectedTopics as ChipId[],
+      confidence: ex.confidence as ConfidenceId,
     });
-    setLoadedExample(demo.title);
+    setExampleId(ex.id);
     setError(null);
     return true;
   }, []);
@@ -128,6 +134,18 @@ export function CheckFlow() {
   }, [focusField, phase]);
 
   const update = (patch: Partial<FlowInput>) => setInput((prev) => ({ ...prev, ...patch }));
+
+  // Which example (if any) is loaded, and whether the patient has started replacing it.
+  const ex = findPatientExample(exampleId);
+  const exampleState: ExampleState | null = ex
+    ? {
+        title: ex.title,
+        edited:
+          input.carePlan.trim() !== ex.carePlan ||
+          input.lifeContext.trim() !== ex.lifeContext ||
+          input.confidence !== ex.confidence,
+      }
+    : null;
 
   /**
    * Browser-side identifier check BEFORE anything leaves the page.
@@ -193,7 +211,7 @@ export function CheckFlow() {
     setInput(EMPTY);
     setResult(null);
     setError(null);
-    setLoadedExample(null);
+    setExampleId(null);
     setPhase("plan");
   }
 
@@ -219,7 +237,7 @@ export function CheckFlow() {
           onChange={(carePlan) => update({ carePlan })}
           onContinue={() => checkThen(["plan"], () => setPhase("life"))}
           onExample={loadExample}
-          loadedExample={loadedExample}
+          example={exampleState}
         />
       )}
       {phase === "life" && (
@@ -229,11 +247,18 @@ export function CheckFlow() {
           onBack={() => setPhase("plan")}
           onSubmit={() => checkThen(["plan", "life"], submit)}
           error={error}
-          onExample={loadExample}
+          example={exampleState}
         />
       )}
       {phase === "loading" && <LoadingState />}
-      {phase === "results" && result && <Results result={result} input={input} onStartOver={startOver} />}
+      {phase === "results" && result && (
+        <Results
+          result={result}
+          input={input}
+          onStartOver={startOver}
+          exampleTitle={exampleState && !exampleState.edited ? exampleState.title : null}
+        />
+      )}
       {check && <IdentifierCheck findings={check.findings} onEdit={editAfterCheck} onProceed={proceedAfterCheck} />}
     </div>
   );

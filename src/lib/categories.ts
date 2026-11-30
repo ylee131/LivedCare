@@ -235,3 +235,44 @@ export const SUPPORT_TOPICS: Partial<Record<CategoryId, { group: string; cta: st
   work_schedule: { group: "Help with work and scheduling", cta: "Find work-related support" },
   other: { group: "Other support", cta: "Find support near me" },
 };
+
+/**
+ * Where a concern is usually addressed — deterministic routing.
+ *  - care_team: clinic workflow (scheduling, instructions, visit format, pharmacy).
+ *  - community: social or community services.
+ *  - both: the care team AND community programs may help.
+ * Care-team concerns are never pushed into community-resource navigation, and
+ * 211 is only offered for concerns that suit community/social-service help.
+ */
+export type CareRoute = "care_team" | "community" | "both";
+
+export const CATEGORY_ROUTE: Record<CategoryId, CareRoute> = {
+  work_schedule: "care_team",
+  understanding_instructions: "care_team",
+  language_communication: "care_team",
+  technology_telehealth: "care_team",
+  pharmacy_access: "care_team",
+  food_diet: "community",
+  housing: "community",
+  caregiving: "community",
+  support_at_home: "community",
+  medication_cost: "both",
+  insurance: "both",
+  equipment_cost: "both",
+  transportation: "both",
+  accessibility: "both",
+  other: "both",
+};
+
+export function routeFor(category: CategoryId): CareRoute {
+  return CATEGORY_ROUTE[category];
+}
+
+/** Where to start for concerns the clinic usually handles. Cautious wording. */
+export const CARE_TEAM_START: Partial<Record<CategoryId, string>> = {
+  work_schedule: "Your clinic's scheduling team may be the best place to start.",
+  technology_telehealth: "Your clinic's scheduling team may be the best place to start.",
+  understanding_instructions: "Your doctor, nurse, or pharmacist may be the best place to start.",
+  language_communication: "Your clinic's interpreter or language-access services may be the best place to start.",
+  pharmacy_access: "Your pharmacist may be the best place to start.",
+};

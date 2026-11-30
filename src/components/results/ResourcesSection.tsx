@@ -2,7 +2,7 @@
 
 import { ExternalLink, Loader2, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { CATEGORIES, SUPPORT_TOPICS, type CategoryId } from "@/lib/categories";
+import { CARE_TEAM_START, CATEGORIES, SUPPORT_TOPICS, type CategoryId } from "@/lib/categories";
 import { CLINIC_HANDLED } from "@/lib/resources/coverage";
 import { FALLBACK_211 } from "@/lib/resources/fallback";
 import type { Resource, ResourceSearchResult } from "@/lib/resources/types";
@@ -38,8 +38,10 @@ export function ResourcesSection({
   const [zip, setZip] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Route first: care-team concerns don't get pushed into community-resource navigation.
   const lookup = categories.filter((c) => !CLINIC_HANDLED.includes(c));
   const clinic = categories.filter((c) => CLINIC_HANDLED.includes(c));
+  const community = lookup.length > 0;
   const highlighted = focus?.category ?? null;
 
   // Bring the section (or the matching group) into view when a "Find support" link is used.
@@ -90,12 +92,12 @@ export function ResourcesSection({
         Where to get help
       </p>
       <h2 id="resources-title" className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
-        Find support near me
+        {community ? "Find support near me" : "Where to start"}
       </h2>
       <p className="mt-2 text-[1.05rem] leading-relaxed text-ink-soft">
-        {lookup.length > 0
+        {community
           ? "Based on what you shared, we can look up programs that may help. Right now LivedCare has listings for New York City."
-          : "If you'd like help finding community or social services, a person at 211 can help."}
+          : "What you shared is usually something your care team or clinic can help with directly."}
       </p>
 
       {lookup.length > 0 && (
@@ -158,15 +160,28 @@ export function ResourcesSection({
       )}
 
       {clinic.length > 0 && (
-        <p className="mt-4 rounded-2xl bg-surface/80 px-4 py-3 text-[0.95rem] leading-relaxed text-ink-soft ring-1 ring-line">
-          For {clinic.map((c) => CATEGORIES[c].label.toLowerCase()).join(" and ")}, your clinic is usually the best place
-          to ask — see <a href="#help" className="font-semibold text-brand-700 underline underline-offset-4">People who may be able to help</a>.
-        </p>
+        <ul className="mt-4 space-y-2">
+          {clinic.map((c) => {
+            const Icon = CATEGORY_ICON[c];
+            return (
+              <li key={c} className="flex gap-3 rounded-2xl bg-surface/80 px-4 py-3 text-[0.95rem] leading-relaxed ring-1 ring-line">
+                <Icon className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
+                <span>
+                  <span className="font-semibold">{CATEGORIES[c].label}: </span>
+                  <span className="text-ink-soft">
+                    {CARE_TEAM_START[c] ?? "Your care team may be the best place to start."}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       <div aria-live="polite">{result && <GroupedResults result={result} lookup={lookup} highlighted={highlighted} />}</div>
 
-      <TalkToAPerson />
+      {/* 211 only where community or social-service navigation actually fits. */}
+      {community && <TalkToAPerson />}
     </section>
   );
 }
@@ -189,10 +204,11 @@ function GroupedResults({
     );
   }
 
-  // Each listing appears once, under the first concern (in the patient's order) it relates to.
+  // Each listing appears once: under a concern it directly addresses, else the first it relates to.
   const groups = lookup.map((c) => ({ category: c, items: [] as Resource[] }));
   for (const r of result.resources) {
-    const g = groups.find((x) => r.categories.includes(x.category));
+    const g =
+      groups.find((x) => r.directFor.includes(x.category)) ?? groups.find((x) => r.categories.includes(x.category));
     if (g) g.items.push(r);
   }
   const shown = groups.filter((g) => g.items.length > 0);
@@ -223,11 +239,22 @@ function GroupedResults({
                 <p className="text-sm text-ink-soft">Because you mentioned {CATEGORIES[g.category].label.toLowerCase()}</p>
               </div>
             </div>
-            <ul className="mt-3 space-y-3">
-              {g.items.map((r) => (
-                <ResourceCard key={r.id} r={r} />
-              ))}
-            </ul>
+            {(["direct", "broader"] as const).map((kind) => {
+              const items = g.items.filter((r) => (kind === "direct") === r.directFor.includes(g.category));
+              if (items.length === 0) return null;
+              return (
+                <div key={kind} className="mt-3">
+                  <p className="text-xs font-bold uppercase tracking-wide text-ink-faint">
+                    {kind === "direct" ? "Directly related to this concern" : "Broader support that may be worth exploring"}
+                  </p>
+                  <ul className="mt-2 space-y-3">
+                    {items.map((r) => (
+                      <ResourceCard key={r.id} r={r} />
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
           </div>
         );
       })}
@@ -266,6 +293,10 @@ function ResourceCard({ r }: { r: Resource }) {
         <span className={`rounded-lg px-2 py-0.5 text-xs font-bold ${badge.cls}`}>{badge.text}</span>
       </div>
       <p className="mt-1.5 leading-relaxed text-ink-soft">{r.description}</p>
+      <p className="mt-2 rounded-xl bg-canvas px-3 py-2 text-sm leading-relaxed text-ink-soft ring-1 ring-line">
+        <span className="font-semibold text-ink">Potentially relevant — eligibility not checked.</span>
+        {r.eligibilityNote ? ` ${r.eligibilityNote}` : " Programs have their own rules about who can use them."}
+      </p>
       <p className="mt-2 text-[0.95rem] leading-relaxed">
         <span className="font-semibold">How to start: </span>
         {r.howToStart}

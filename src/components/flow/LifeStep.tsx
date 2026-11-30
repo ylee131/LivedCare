@@ -3,13 +3,12 @@
 import { ArrowLeft, Info, Sparkles } from "lucide-react";
 import { useId } from "react";
 import { CONFIDENCE_OPTIONS, LIFE_CHIPS, type ChipId } from "@/lib/categories";
-import { DEMO_CASES } from "@/lib/examples";
 import { MAX_CONTEXT_CHARS } from "@/lib/schema";
 import { Button } from "../ui/Button";
 import { ToggleChip } from "../ui/Chip";
 import { Progress } from "../ui/Progress";
-import type { FlowError, FlowInput } from "./CheckFlow";
-import { IdentifyingInfoWarning, StickyActions, TextArea } from "./shared";
+import type { ExampleState, FlowError, FlowInput } from "./CheckFlow";
+import { ExampleBanner, IdentifyingInfoWarning, StickyActions, TextArea } from "./shared";
 
 export const LIFE_INPUT_ID = "life-context-input";
 
@@ -19,14 +18,14 @@ export function LifeStep({
   onBack,
   onSubmit,
   error,
-  onExample,
+  example,
 }: {
   input: FlowInput;
   onChange: (patch: Partial<FlowInput>) => void;
   onBack: () => void;
   onSubmit: () => void;
   error: FlowError | null;
-  onExample: (id: string) => void;
+  example: ExampleState | null;
 }) {
   const id = useId();
   const toggle = (chip: ChipId) => {
@@ -50,17 +49,11 @@ export function LifeStep({
             <Info className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             {error.message}
           </p>
-          {error.code === "not_configured" && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {DEMO_CASES.map((d) => (
-                <Button key={d.id} variant="secondary" size="sm" onClick={() => onExample(d.id)}>
-                  Example: {d.title}
-                </Button>
-              ))}
-            </div>
-          )}
+
         </div>
       )}
+
+      <ExampleBanner example={example} />
 
       <div className="mt-6">
         <TextArea
@@ -69,7 +62,7 @@ export function LifeStep({
           value={input.lifeContext}
           onChange={(lifeContext) => onChange({ lifeContext })}
           maxLength={MAX_CONTEXT_CHARS}
-          placeholder="I work two hourly jobs and have trouble taking weekdays off. I don't have a car, and I'm worried about how much the medication will cost."
+          placeholder="Example: “I work two hourly jobs and have trouble taking weekdays off. I don't have a car, and I'm worried about how much the medication will cost.”"
           rows={5}
           reminder={{ title: "Describe your situation without names, addresses, or contact details.", compact: true }}
         />

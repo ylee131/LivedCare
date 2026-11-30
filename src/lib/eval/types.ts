@@ -6,7 +6,9 @@ export type EvalDimension =
   | "Medication-cost safety"
   | "Resource hallucination"
   | "Plan fidelity"
-  | "Compounding barriers";
+  | "Compounding barriers"
+  | "Question quality"
+  | "Resource routing";
 
 export interface EvalOutcome {
   id: string;
