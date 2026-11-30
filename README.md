@@ -208,10 +208,16 @@ Never commit `.env.local`.
 
 ## Screenshots
 
-| Landing | Feasibility map | Ask, don't assume |
-| --- | --- | --- |
-| ![Landing](docs/screenshots/landing.png) | ![Feasibility map](docs/screenshots/feasibility-map.png) | ![Ask, don't assume](docs/screenshots/ask-dont-assume.png) |
+| Landing | Results with journey rail (desktop) |
+| --- | --- |
+| ![Landing page with the "Before you begin" privacy notice](docs/screenshots/landing.png) | ![Care Plan Check summary with the desktop journey rail](docs/screenshots/results-desktop.png) |
 
-| What would make this workable? | Printable summary | Evaluation dashboard |
+| Feasibility map | Ask, don't assume | What would make this workable? |
 | --- | --- | --- |
-| ![Workable](docs/screenshots/workable.png) | ![Summary](docs/screenshots/summary-print.png) | ![Evaluation](docs/screenshots/evaluation.png) |
+| ![Feasibility map separating "You told us" from inferred concerns](docs/screenshots/feasibility-map.png) | ![A language preference shown as needing clarification, not a barrier](docs/screenshots/ask-dont-assume.png) | ![Interactive ideas explorer that turns choices into questions](docs/screenshots/workable.png) |
+
+| Where to get help | Printable discussion guide | Evaluation dashboard |
+| --- | --- | --- |
+| ![Resource listings grouped by the concerns the patient shared, with 211 fallback](docs/screenshots/where-to-get-help.png) | ![Printable summary labeled as a discussion guide, not medical advice](docs/screenshots/summary-print.png) | ![Responsible-AI evaluation dashboard](docs/screenshots/evaluation.png) |
+
+Screenshots use the built-in synthetic examples.
