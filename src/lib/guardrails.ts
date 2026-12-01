@@ -185,6 +185,25 @@ export function patientLinksStep(category: CategoryId, quote: string | null, con
 }
 
 /** The sentence containing the quote, plus the one before it (for "it" / "this"). */
+/**
+ * Does the patient's own text state a difficulty about this quote's topic?
+ * True when the quote itself expresses a difficulty, or when the sentence right
+ * before it does so (without hedging) about the SAME activity — e.g.
+ * "The part I'm worried about is food. I rely on a food pantry, so I don't always
+ * get to choose what foods are available." A neighbouring difficulty about a
+ * different topic never counts ("…trouble taking weekdays off. I don't have a car.").
+ */
+export function statesDifficultyAbout(quote: string | null | undefined, lifeContext: string): boolean {
+  if (!quote) return false;
+  if (expressesDifficulty(quote)) return true;
+  const sentences = lifeContext.match(/[^.!?]+[.!?]*/g) ?? [lifeContext];
+  const first = normalize(quote.split(/\.\.\.|…/)[0] ?? quote);
+  const idx = sentences.findIndex((x) => normalize(x).includes(first));
+  const prev = idx > 0 ? sentences[idx - 1] : "";
+  if (!prev || !expressesDifficulty(prev) || HEDGED.test(prev)) return false;
+  return ACTIVITY_GROUPS.some((g) => g.test(quote) && g.test(prev));
+}
+
 function quoteContext(quote: string, lifeContext: string): string {
   const sentences = lifeContext.match(/[^.!?]+[.!?]*/g) ?? [lifeContext];
   const first = normalize(quote.split(/\.\.\.|…/)[0] ?? quote);
@@ -584,7 +603,7 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       certainty = "NEEDS_CLARIFICATION";
     }
     // A stated circumstance ("I don't have a car") is not a stated difficulty.
-    if (certainty === "PATIENT_STATED" && !expressesDifficulty(evidence)) {
+    if (certainty === "PATIENT_STATED" && !statesDifficultyAbout(evidence, lifeContext)) {
       certainty = "POSSIBLE";
     }
     if (certainty !== original) {
@@ -628,7 +647,7 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       certainty !== "PATIENT_STATED" &&
       evidenceSource === "patient_text" &&
       !ATTRIBUTE_PROXY_CATEGORIES.includes(i.category) &&
-      expressesDifficulty(evidence) &&
+      statesDifficultyAbout(evidence, lifeContext) &&
       !HEDGED.test(evidence ?? "") &&
       statedStepIds.length > 0
     ) {

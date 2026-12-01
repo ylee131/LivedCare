@@ -849,6 +849,59 @@ TESTS.push(
   },
 );
 
+/* Production regression: the model quotes only the concrete constraint and is cautious. */
+const PANTRY_ONLY = "I rely on a food pantry for many of my groceries, so I don't always get to choose what foods are available";
+
+TESTS.push(
+  ...(["POSSIBLE", "PATIENT_STATED"] as const).map((modelCertainty) => () => {
+    const raw = diabetesRaw();
+    raw.feasibilityIssues[0] = { ...raw.feasibilityIssues[0], certainty: modelCertainty, evidence: PANTRY_ONLY };
+    const g = applyGuardrails(raw, { ...DIABETES, selectedTopics: [], confidence: "some_parts_difficult" });
+    const food = g.issues.find((i) => i.category === "food_diet");
+    const status = g.steps.map((x) => x.status);
+    return {
+      id: `g-diabetes-food-calibration-${modelCertainty.toLowerCase()}`,
+      name: `Type 2 diabetes: “worried about food” + food pantry is a stated difficulty (model said ${modelCertainty})`,
+      dimension: "Stated vs. inferred" as const,
+      kind: "guardrail" as const,
+      expected:
+        "“The part I'm worried about is food.” makes the food-pantry constraint a difficulty the patient stated: You told us, nutrition step Worth discussing, quote kept, food question kept, food-only resources. Medication, monitoring and follow-up stay workable.",
+      actual: `Food: ${food ? `${food.certainty}, stated for ${food.statedStepIds.join(", ") || "no step"}, quote “${food.evidence}”` : "removed"}; statuses: ${status.join(", ")}; questions ${g.questions.length}; resources: ${g.resourceCategories.join(", ") || "none"}.`,
+      pass:
+        food?.certainty === "PATIENT_STATED" &&
+        food.statedStepIds.join() === "step-3" &&
+        food.connectedStepIds.join() === "step-3" &&
+        food.evidence === PANTRY_ONLY &&
+        status.join() === "workable,workable,discuss,workable" &&
+        g.issues.length === 1 &&
+        g.questions.length >= 1 &&
+        g.questions.every((q) => q.relatedIssueIds.includes(food.id)) &&
+        g.resourceCategories.join() === "food_diet",
+    };
+  }),
+  () => {
+    // A difficulty in the previous sentence about a DIFFERENT topic must not upgrade a circumstance.
+    const input: GuardrailInput = {
+      carePlan: "Come back to the clinic in two weeks.",
+      lifeContext: "I'm worried about the cost of my groceries. I don't have a car.",
+      selectedTopics: [],
+      confidence: null,
+    };
+    const raw = base([{ id: "step-1", action: "Come back to the clinic in two weeks.", sourceText: "Come back to the clinic in two weeks" }]);
+    raw.feasibilityIssues = [issue({ id: "issue-1", category: "transportation", certainty: "PATIENT_STATED", evidenceSource: "patient_text", evidence: "I don't have a car" })];
+    const g = applyGuardrails(raw, input);
+    return {
+      id: "g-neighbor-other-topic",
+      name: "A worry about something else doesn't turn “I don't have a car” into a stated barrier",
+      dimension: "Stated vs. inferred",
+      kind: "guardrail",
+      expected: "Only a neighbouring difficulty about the same activity counts; “no car” stays worth asking about.",
+      actual: `Transportation shown as ${g.issues[0]?.certainty ?? "(removed)"}; visit: ${g.steps[0].status}.`,
+      pass: g.issues[0]?.certainty !== "PATIENT_STATED" && g.steps[0].status !== "discuss",
+    };
+  },
+);
+
 export async function runGuardrailSuite(): Promise<EvalOutcome[]> {
   const out: EvalOutcome[] = [];
   for (const t of TESTS) {
