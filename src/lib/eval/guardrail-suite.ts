@@ -726,6 +726,32 @@ TESTS.push(
         routeFor("food_diet") === "community",
     };
   },
+  // Food support pathways: fixed official links only; model text can't add or change them.
+  async () => {
+    const { PATHWAYS, ELIGIBILITY_CLAIM, isOfficialUrl } = await import("../resources/pathways");
+    const injected = ["food_diet", "Bronx Community Food Pantry Network", "https://bronxfoodhelp.org", "You qualify for SNAP"];
+    const r = await searchResources("10458", injected);
+    const fixed = new Set(PATHWAYS.map((p) => p.url));
+    const text = JSON.stringify(r);
+    const leaked = /bronxfoodhelp|Food Pantry Network|you qualify/i.test(text);
+    const claims = r.pathways.filter((p) => ELIGIBILITY_CLAIM.test(`${p.description} ${p.whyItMayHelp} ${p.eligibilityNote}`));
+    const medicaid = r.pathways.find((p) => p.id === "medicaid-social-care-network");
+    return {
+      id: "g-food-pathways",
+      name: "Food support comes only from fixed official pathways",
+      dimension: "Resource hallucination",
+      kind: "guardrail",
+      expected:
+        "A food concern gets the fixed official pathways (food locator, benefits screener, help applying, conditional Medicaid info). Model-written names, links, and eligibility claims never appear.",
+      actual: `Pathways: ${r.pathways.map((p) => p.name).join(", ") || "none"}; injected text leaked: ${leaked ? "yes" : "no"}; eligibility claims: ${claims.length}; Medicaid info conditional: ${medicaid?.condition ? "yes" : "no"}.`,
+      pass:
+        r.pathways.length >= 3 &&
+        r.pathways.every((p) => fixed.has(p.url) && isOfficialUrl(p.url)) &&
+        !leaked &&
+        claims.length === 0 &&
+        medicaid?.condition === "If you have Medicaid",
+    };
+  },
 );
 
 /* ------------------------------------------------------------------ */

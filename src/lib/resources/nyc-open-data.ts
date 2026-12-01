@@ -45,9 +45,19 @@ const KEYWORDS: [CategoryId, RegExp][] = [
 
 let cache: { at: number; data: Resource[] } | null = null;
 
+/** Only https links on government domains are kept from the dataset. */
+function isGovUrl(u: string): boolean {
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" && /(^|\.)[a-z0-9-]+\.gov$/i.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function pickUrl(r: z.infer<typeof RecordSchema>): string | null {
   for (const u of [r.program_url, r.learn_more_url, r.url_of_online_application]) {
-    if (u && /^https:\/\//.test(u.trim())) return u.trim();
+    if (u && isGovUrl(u.trim())) return u.trim();
   }
   return null;
 }
@@ -56,7 +66,7 @@ export function mapRecord(raw: unknown, index: number): Resource | null {
   const parsed = RecordSchema.safeParse(raw);
   if (!parsed.success) return null;
   const r = parsed.data;
-  const name = (r.program_name || r.page_title || "").trim();
+  const name = (r.program_name || r.page_title || "").trim().slice(0, 120);
   const url = pickUrl(r);
   if (!name || !url) return null;
   const description = (r.brief_excerpt || r.program_description || "").trim().slice(0, 280);
@@ -72,7 +82,7 @@ export function mapRecord(raw: unknown, index: number): Resource | null {
     url,
     coverage: "citywide",
     provider: "nyc_open_data",
-    providerLabel: "NYC Open Data",
+    providerLabel: "City of New York benefits list",
     verification: "official_dataset",
     verifiedOn: null,
     directFor: [],

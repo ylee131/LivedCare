@@ -1,3 +1,4 @@
+import type { SupportPathway } from "./pathways";
 import type { CategoryId } from "../categories";
 
 /**
@@ -54,6 +55,8 @@ export interface FallbackInfo {
 }
 
 export interface ResourceSearchResult {
+  /** Action-oriented official pathways for needs that have them (deterministic, see pathways.ts). */
+  pathways: SupportPathway[];
   zipStatus: "nyc" | "outside_nyc";
   borough: Borough | null;
   resources: Resource[];

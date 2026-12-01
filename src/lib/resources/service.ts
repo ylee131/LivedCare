@@ -3,6 +3,7 @@ import { nycBenefitsPlatformProvider, nycOpenDataProvider } from "./nyc-open-dat
 import { CLINIC_HANDLED } from "./coverage";
 import { boroughForZip } from "./nyc-zip";
 import { FALLBACK_211 } from "./fallback";
+import { PATHWAY_NEEDS, pathwaysFor } from "./pathways";
 import type { Resource, ResourceProvider, ResourceSearchResult } from "./types";
 import { verifiedLocalProvider } from "./verified-local";
 
@@ -22,6 +23,7 @@ export { FALLBACK_211 };
 
 const MAX_PER_CATEGORY = 3;
 const MAX_TOTAL = 8;
+const MAX_EXTRA_FOR_PATHWAY = 2;
 
 export async function searchResources(
   zip: string,
@@ -36,6 +38,7 @@ export async function searchResources(
     return {
       zipStatus: "outside_nyc",
       borough: null,
+      pathways: [],
       resources: [],
       uncoveredCategories: lookupCategories,
       providersUsed: [],
@@ -61,19 +64,27 @@ export async function searchResources(
     return true;
   });
 
+  // Needs with support pathways get those fixed official pathways (they never depend on
+  // a network call). Extra listings for those needs may come only from the official
+  // city dataset, as "more city programs".
+  const pathways = pathwaysFor(lookupCategories);
+
   // Keep the list short: a few per concern, in the order of the patient's concerns.
   const chosen: Resource[] = [];
   for (const c of lookupCategories) {
+    const hasPathways = PATHWAY_NEEDS.includes(c);
     unique
       .filter((r) => r.categories.includes(c) && !chosen.includes(r))
-      .slice(0, MAX_PER_CATEGORY)
+      .filter((r) => !hasPathways || r.verification === "official_dataset")
+      .slice(0, hasPathways ? MAX_EXTRA_FOR_PATHWAY : MAX_PER_CATEGORY)
       .forEach((r) => chosen.length < MAX_TOTAL && chosen.push(r));
   }
 
-  const covered = new Set(chosen.flatMap((r) => r.categories));
+  const covered = new Set([...chosen.flatMap((r) => r.categories), ...pathways.map((p) => p.need)]);
   return {
     zipStatus: "nyc",
     borough,
+    pathways,
     resources: chosen,
     uncoveredCategories: lookupCategories.filter((c) => !covered.has(c)),
     providersUsed,

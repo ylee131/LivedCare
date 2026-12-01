@@ -344,6 +344,7 @@ export function Results({
               note={note}
               onNote={setNote}
               resources={resources?.resources ?? []}
+              pathways={resources?.pathways ?? []}
               showResources={communityCategories.length > 0}
               onStartOver={onStartOver}
               input={input}

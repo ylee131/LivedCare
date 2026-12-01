@@ -3,6 +3,7 @@
 import { Check, Copy, FileDown, Printer, RotateCcw } from "lucide-react";
 import { useId, useState } from "react";
 import { CATEGORIES } from "@/lib/categories";
+import type { SupportPathway } from "@/lib/resources/pathways";
 import type { Resource } from "@/lib/resources/types";
 import type { AnalysisResult } from "@/lib/schema";
 import type { FlowInput } from "../flow/CheckFlow";
@@ -16,6 +17,7 @@ export function SummarySheet({
   note,
   onNote,
   resources,
+  pathways = [],
   showResources = true,
   onStartOver,
 }: {
@@ -24,6 +26,7 @@ export function SummarySheet({
   note: string;
   onNote: (v: string) => void;
   resources: Resource[];
+  pathways?: SupportPathway[];
   /** Hidden when nothing the patient shared calls for community resources. */
   showResources?: boolean;
   onStartOver: () => void;
@@ -157,18 +160,27 @@ export function SummarySheet({
         </SheetBlock>
       )}
 
-      {(showResources || resources.length > 0) && (
+      {(showResources || resources.length > 0 || pathways.length > 0) && (
       <SheetBlock title="Resources I may want to explore">
-        {resources.length === 0 ? (
+        {resources.length === 0 && pathways.length === 0 ? (
           <p className="text-ink-soft">
-            Not sure which resource fits? 211 can help connect you with community and social services (211.org).
+            Not sure where to start? 211 can help connect you with community and social services (211.org).
           </p>
         ) : (
           <ul className="space-y-1.5">
+            {pathways.map((p) => (
+              <li key={p.id}>
+                <span className="font-semibold">
+                  {p.condition ? `${p.condition}: ` : ""}
+                  {p.name}
+                </span>
+                <span className="text-ink-soft"> ({p.group.toLowerCase()}) — {shortUrl(p.url)}</span>
+              </li>
+            ))}
             {resources.map((r) => (
               <li key={r.id}>
                 <span className="font-semibold">{r.name}</span>
-                <span className="text-ink-soft"> — {r.url.replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, "")}</span>
+                <span className="text-ink-soft"> — {shortUrl(r.url)}</span>
                 {r.verification === "sample_unverified" && <span className="text-ink-faint"> (sample listing — confirm details)</span>}
               </li>
             ))}
@@ -260,4 +272,8 @@ function SheetBlock({ title, children }: { title: string; children: React.ReactN
       <div className="text-[1.02rem]">{children}</div>
     </div>
   );
+}
+
+function shortUrl(url: string): string {
+  return url.replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, "");
 }

@@ -196,7 +196,7 @@ describe("support links never dead-end", () => {
     it(`"${c}" link has wording and at least one listing for an NYC ZIP`, async () => {
       expect(SUPPORT_TOPICS[c]?.cta).toBeTruthy();
       const r = await searchResources("10458", [c]);
-      expect(r.resources.length).toBeGreaterThan(0);
+      expect(r.resources.length + r.pathways.length).toBeGreaterThan(0);
     });
   }
 
@@ -348,5 +348,146 @@ describe("care-team vs community routing", () => {
       expect(r.eligibilityNote ?? "").not.toMatch(/you (qualify|are eligible)/i);
     }
     expect(LOCAL_RESOURCES.find((r) => r.id === "medicaid-transportation")?.eligibilityNote).toMatch(/Medicaid/);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Food support pathways (deterministic, official NYC sources)          */
+/* ------------------------------------------------------------------ */
+
+import { ELIGIBILITY_CLAIM, isOfficialUrl, PATHWAYS, pathwaysFor } from "./resources/pathways";
+import type { ResourceProvider } from "./resources/types";
+
+describe("food support pathways", () => {
+  const byId = (r: { pathways: { id: string }[] }, id: string) => r.pathways.find((p) => p.id === id);
+
+  it("routes a food concern to Food Help NYC", async () => {
+    const r = await searchResources("10458", ["food_diet"]);
+    const p = byId(r, "food-help-nyc") as (typeof PATHWAYS)[number];
+    expect(p).toBeDefined();
+    expect(p.url).toBe("https://finder.nyc.gov/foodhelp/");
+    expect(p.actionLabel).toBe("Find food locations");
+    expect(p.group).toBe("Find food near me");
+    expect(p.description).toBe("Find food locations near you using NYC's official food locator.");
+  });
+
+  it("routes a food concern to ACCESS NYC screening, without promising eligibility", async () => {
+    const r = await searchResources("11201", ["food_diet"]);
+    const p = byId(r, "access-nyc-screener") as (typeof PATHWAYS)[number];
+    expect(p.url).toBe("https://access.nyc.gov/eligibility/");
+    expect(p.actionLabel).toBe("Check potential eligibility");
+    expect(p.group).toBe("Help paying for groceries");
+    // ACCESS NYC is never the only food resource.
+    expect(r.pathways.length).toBeGreaterThan(1);
+  });
+
+  it("presents HRA Find a Partner as help from a person with applications", async () => {
+    const r = await searchResources("10001", ["food_diet"]);
+    const p = byId(r, "hra-partner-organizations") as (typeof PATHWAYS)[number];
+    expect(p.url).toBe("https://www.nyc.gov/site/hra/partners/find-a-partner-organization.page");
+    expect(p.group).toBe("Get help applying");
+    expect(p.supportType).toMatch(/person/i);
+    expect(`${p.description} ${p.whyItMayHelp}`).toMatch(/applications?/i);
+    expect(p.sourceLabel).toBe("NYC Human Resources Administration");
+  });
+
+  it("keeps Medicaid Social Care Network information conditional", async () => {
+    const r = await searchResources("10458", ["food_diet"]);
+    const p = byId(r, "medicaid-social-care-network") as (typeof PATHWAYS)[number];
+    expect(p.url).toBe("https://www.nyc.gov/site/hra/help/social-care-network.page");
+    expect(p.condition).toBe("If you have Medicaid");
+    expect(p.description).toMatch(/^If you have Medicaid, you may want to learn about/);
+    // Never assumes the patient has Medicaid.
+    expect(`${p.description} ${p.whyItMayHelp} ${p.eligibilityNote}`).not.toMatch(/\byour Medicaid (benefits|coverage) (include|cover)|since you have Medicaid|because you have Medicaid/i);
+  });
+
+  it("makes no eligibility claims and always shows an eligibility caveat", () => {
+    for (const p of PATHWAYS) {
+      const copy = [p.group, p.supportType, p.name, p.description, p.whyItMayHelp, p.eligibilityNote, p.actionLabel].join(" ");
+      expect(ELIGIBILITY_CLAIM.test(copy)).toBe(false);
+      expect(p.eligibilityNote.length).toBeGreaterThan(10);
+      expect(p.whyItMayHelp).toMatch(/\bmay\b/);
+      expect(p.actionLabel.length).toBeGreaterThan(0);
+      expect(p.sourceLabel.length).toBeGreaterThan(0);
+      // Not shown as checked until a person has checked it.
+      expect(p.verifiedOn).toBeNull();
+    }
+    expect(ELIGIBILITY_CLAIM.test("Good news: you qualify for SNAP")).toBe(true);
+  });
+
+  it("uses only fixed URLs on official domains", async () => {
+    for (const p of PATHWAYS) expect(isOfficialUrl(p.url)).toBe(true);
+    expect(isOfficialUrl("http://www.nyc.gov/x")).toBe(false);
+    expect(isOfficialUrl("https://nyc.gov.example.com/")).toBe(false);
+    expect(isOfficialUrl("https://bronxfoodhelp.org/")).toBe(false);
+    const fixed = new Set(PATHWAYS.map((p) => p.url));
+    const r = await searchResources("10458", ["food_diet", "transportation", "housing"]);
+    for (const p of r.pathways) expect(fixed.has(p.url)).toBe(true);
+    // Patient-facing labels carry no technical terms.
+    for (const p of PATHWAYS) {
+      expect(`${p.group} ${p.name} ${p.description} ${p.sourceLabel}`).not.toMatch(/\bAPI\b|socrata|dataset|kvhd/i);
+    }
+  });
+
+  it("can't be steered by model text: only category ids select pathways", async () => {
+    const injected = [
+      "Bronx Community Food Pantry Network",
+      "https://bronxfoodhelp.org",
+      "Call 212-555-0143",
+      "You qualify for SNAP",
+      "food_diet https://evil.example",
+    ];
+    expect(pathwaysFor(injected)).toEqual([]);
+    const r = await searchResources("10458", injected);
+    expect(r.pathways).toEqual([]);
+    expect(r.resources).toEqual([]);
+    const json = JSON.stringify(await searchResources("10458", ["food_diet", ...injected]));
+    expect(json).not.toMatch(/bronxfoodhelp|555-0143|evil\.example|Food Pantry Network|you qualify/i);
+  });
+
+  it("falls back safely when the city's online list fails", async () => {
+    const failing: ResourceProvider = {
+      id: "nyc_open_data",
+      name: "failing",
+      isEnabled: () => true,
+      search: async () => {
+        throw new Error("network down");
+      },
+    };
+    const r = await searchResources("10458", ["food_diet"], [failing]);
+    expect(r.providersUsed).toEqual([{ id: "nyc_open_data", name: "failing", ok: false }]);
+    expect(r.pathways.map((p) => p.id)).toEqual(PATHWAYS.filter((p) => p.need === "food_diet").map((p) => p.id));
+    expect(r.uncoveredCategories).toEqual([]);
+    expect(r.fallback.url).toBe("https://www.211.org/");
+  });
+
+  it("keeps only official city records for food and rejects non-government links", async () => {
+    expect(mapRecord({ program_name: "SNAP", brief_excerpt: "Food help", program_url: "https://fake-food.org" }, 0)).toBeNull();
+    expect(mapRecord({ program_name: "SNAP", brief_excerpt: "Food help", program_url: "https://www.nyc.gov/snap" }, 0)?.verification).toBe("official_dataset");
+    const dataset: ResourceProvider = {
+      id: "nyc_open_data",
+      name: "city list",
+      isEnabled: () => true,
+      search: async () => [
+        mapRecord({ program_name: "SNAP", brief_excerpt: "Food help", program_url: "https://www.nyc.gov/snap" }, 0)!,
+      ],
+    };
+    const { verifiedLocalProvider } = await import("./resources/verified-local");
+    const r = await searchResources("10458", ["food_diet"], [dataset, verifiedLocalProvider]);
+    expect(r.resources.map((x) => x.verification)).toEqual(["official_dataset"]);
+    expect(r.containsSampleData).toBe(false);
+  });
+
+  it("gives clinic-only concerns no community resources or pathways", async () => {
+    const r = await searchResources("10458", ["work_schedule", "language_communication"]);
+    expect(r.pathways).toEqual([]);
+    expect(r.resources).toEqual([]);
+    expect(r.uncoveredCategories).toEqual([]);
+  });
+
+  it("shows nothing for food outside NYC except the 211 fallback", async () => {
+    const r = await searchResources("94110", ["food_diet"]);
+    expect(r.pathways).toEqual([]);
+    expect(r.fallback.title).toBe("Not sure where to start?");
   });
 });

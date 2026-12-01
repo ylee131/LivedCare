@@ -7,12 +7,13 @@
  * (e.g. NYC Open Data) can only add to this, never remove from it.
  */
 import { CATEGORY_IDS, routeFor, type CategoryId } from "../categories";
+import { PATHWAY_NEEDS } from "./pathways";
 import { LOCAL_RESOURCES } from "./verified-local";
 
 /** Concerns usually handled by the care team / clinic workflow, not by community programs. */
 export const CLINIC_HANDLED: CategoryId[] = CATEGORY_IDS.filter((c) => routeFor(c) === "care_team");
 
-const COVERED = new Set<CategoryId>(LOCAL_RESOURCES.flatMap((r) => r.categories));
+const COVERED = new Set<CategoryId>([...LOCAL_RESOURCES.flatMap((r) => r.categories), ...PATHWAY_NEEDS]);
 
 export function hasLocalSupport(category: CategoryId): boolean {
   return !CLINIC_HANDLED.includes(category) && COVERED.has(category);

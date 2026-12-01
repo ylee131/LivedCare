@@ -52,6 +52,7 @@ It supports patient–clinician communication and shared decision-making. It doe
 - `src/app/api/analyze`, `src/app/api/resources`, `src/app/api/evaluation(/status)`: route handlers.
 - `src/lib/question-priority.ts`: presentation-only split into "ask first" (3–5) and "more" questions. Never removes questions.
 - `src/lib/people-priority.ts`: presentation-only "People I might ask first" (2–3 roles, greedy coverage of stated > possible concerns). Every role mapping is kept behind "See more".
+- `src/lib/resources/pathways.ts`: need category → support pathway → official resource → one action → eligibility caveat. Fixed data only (food today), official domains only (`isOfficialUrl`), no eligibility claims (`ELIGIBILITY_CLAIM`), conditional pathways phrased "If you have…". Set `verifiedOn` only after a person checks the live link.
 - `src/lib/resources/coverage.ts`: decides deterministically whether a concern gets a "Find … support" link. A link appears only when the directory has listings, so there are no dead ends.
 - UI: `src/components/flow/*` (intro checkpoint, guided steps, pre-submit identifier check; state held in memory only) and `src/components/results/*` (Care Plan Check, next-step pathways, grouped resources, printable discussion guide).
 

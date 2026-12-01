@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { CARE_TEAM_START, CATEGORIES, SUPPORT_TOPICS, type CategoryId } from "@/lib/categories";
 import { CLINIC_HANDLED } from "@/lib/resources/coverage";
 import { FALLBACK_211 } from "@/lib/resources/fallback";
+import { PATHWAY_NEEDS, type SupportPathway } from "@/lib/resources/pathways";
 import type { Resource, ResourceSearchResult } from "@/lib/resources/types";
 import { Button } from "../ui/Button";
 import { CATEGORY_ICON } from "./icons";
@@ -204,15 +205,23 @@ function GroupedResults({
     );
   }
 
-  // Each listing appears once: under a concern it directly addresses, else the first it relates to.
-  const groups = lookup.map((c) => ({ category: c, items: [] as Resource[] }));
+  // Needs with official pathways show those first; other listings for them may only come
+  // from the official city list. Each listing appears once: under a concern it directly
+  // addresses, else the first it relates to.
+  const fits = (r: Resource, c: CategoryId) => !PATHWAY_NEEDS.includes(c) || r.verification === "official_dataset";
+  const groups = lookup.map((c) => ({
+    category: c,
+    pathways: result.pathways.filter((p) => p.need === c),
+    items: [] as Resource[],
+  }));
   for (const r of result.resources) {
     const g =
-      groups.find((x) => r.directFor.includes(x.category)) ?? groups.find((x) => r.categories.includes(x.category));
+      groups.find((x) => r.directFor.includes(x.category) && fits(r, x.category)) ??
+      groups.find((x) => r.categories.includes(x.category) && fits(r, x.category));
     if (g) g.items.push(r);
   }
-  const shown = groups.filter((g) => g.items.length > 0);
-  const empty = groups.filter((g) => g.items.length === 0);
+  const shown = groups.filter((g) => g.items.length > 0 || g.pathways.length > 0);
+  const empty = groups.filter((g) => g.items.length === 0 && g.pathways.length === 0);
 
   return (
     <div className="mt-6 space-y-6">
@@ -239,7 +248,18 @@ function GroupedResults({
                 <p className="text-sm text-ink-soft">Because you mentioned {CATEGORIES[g.category].label.toLowerCase()}</p>
               </div>
             </div>
-            {(["direct", "broader"] as const).map((kind) => {
+            {g.pathways.length > 0 && <PathwayList pathways={g.pathways} />}
+            {g.pathways.length > 0 && g.items.length > 0 && (
+              <div className="mt-4">
+                <p className="text-xs font-bold uppercase tracking-wide text-ink-faint">More city programs that may be worth exploring</p>
+                <ul className="mt-2 space-y-3">
+                  {g.items.map((r) => (
+                    <ResourceCard key={r.id} r={r} />
+                  ))}
+                </ul>
+              </div>
+            )}
+            {g.pathways.length === 0 && (["direct", "broader"] as const).map((kind) => {
               const items = g.items.filter((r) => (kind === "direct") === r.directFor.includes(g.category));
               if (items.length === 0) return null;
               return (
@@ -275,7 +295,7 @@ function GroupedResults({
 
 function sourceText(r: Resource): string {
   if (r.verification === "verified") return `${r.providerLabel} · checked ${r.verifiedOn ?? ""}`.trim();
-  if (r.verification === "official_dataset") return `${r.providerLabel} (official city dataset)`;
+  if (r.verification === "official_dataset") return `${r.providerLabel} (official city source)`;
   return r.providerLabel;
 }
 
@@ -284,7 +304,7 @@ function ResourceCard({ r }: { r: Resource }) {
     r.verification === "verified"
       ? { text: "Checked", cls: "bg-ok-bg text-ok-ink" }
       : r.verification === "official_dataset"
-        ? { text: "Official dataset", cls: "bg-brand-50 text-brand-800" }
+        ? { text: "Official city list", cls: "bg-brand-50 text-brand-800" }
         : { text: "Sample listing", cls: "bg-ask-bg text-ask-ink" };
   return (
     <li className="rounded-3xl bg-surface p-5 shadow-card ring-1 ring-line">
@@ -312,6 +332,65 @@ function ResourceCard({ r }: { r: Resource }) {
         <span className="sr-only">(opens in a new tab)</span>
       </a>
       <p className="mt-1 text-xs text-ink-faint">Source: {sourceText(r)}</p>
+    </li>
+  );
+}
+
+/** Action-oriented official pathways for one need (e.g. food). Fixed data from pathways.ts. */
+function PathwayList({ pathways }: { pathways: SupportPathway[] }) {
+  return (
+    <>
+      <ul className="mt-3 space-y-3" aria-label="Ways to get support">
+        {pathways.map((p) => (
+          <PathwayCard key={p.id} p={p} />
+        ))}
+      </ul>
+      <p className="mt-3 text-[0.95rem] leading-relaxed text-ink-soft">
+        <span className="font-semibold text-ink">Not sure where to start? </span>
+        <a href="#talk-211" className="font-semibold text-brand-700 underline underline-offset-4">
+          A person at 211 can help you sort through options
+        </a>
+        .
+      </p>
+    </>
+  );
+}
+
+function PathwayCard({ p }: { p: SupportPathway }) {
+  return (
+    <li className="rounded-3xl bg-surface p-5 shadow-card ring-1 ring-line" data-pathway={p.id}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-lg font-bold leading-snug">{p.group}</h4>
+        <span className="inline-flex items-center gap-1 rounded-lg bg-canvas px-2 py-0.5 text-xs font-bold text-ink-soft ring-1 ring-line">
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          Official NYC resource
+        </span>
+      </div>
+      <p className="mt-1 text-sm font-semibold text-ink-soft">
+        {p.supportType} · {p.name}
+      </p>
+      <p className="mt-2 leading-relaxed">{p.description}</p>
+      <p className="mt-2 text-[0.95rem] leading-relaxed text-ink-soft">
+        <span className="font-semibold text-ink">Why this may help: </span>
+        {p.whyItMayHelp}
+      </p>
+      <p className="mt-2 rounded-xl bg-canvas px-3 py-2 text-sm leading-relaxed text-ink-soft ring-1 ring-line">
+        <span className="font-semibold text-ink">Potentially relevant — eligibility not checked.</span> {p.eligibilityNote}
+      </p>
+      <a
+        href={p.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-2xl bg-talk-bg px-4 py-2 font-bold text-talk-ink ring-1 ring-talk-line transition hover:bg-talk-line/40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-500"
+      >
+        {p.actionLabel}
+        <ExternalLink className="h-4 w-4" aria-hidden="true" />
+        <span className="sr-only">(opens the official website in a new tab)</span>
+      </a>
+      <p className="mt-2 text-xs leading-relaxed text-ink-faint">
+        Source: {p.sourceLabel}
+        {p.verifiedOn ? ` · last checked ${p.verifiedOn}` : " · please confirm details on the official site"}
+      </p>
     </li>
   );
 }
