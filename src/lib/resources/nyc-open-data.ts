@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { CategoryId } from "../categories";
+import { isApprovedUrl } from "./catalog";
 import type { Resource, ResourceProvider, ResourceQuery } from "./types";
 
 /**
@@ -9,7 +10,7 @@ import type { Resource, ResourceProvider, ResourceQuery } from "./types";
  * dataset id and field names have been confirmed against
  * https://data.cityofnewyork.us (the build environment for this MVP could not
  * reach it). Field mapping below is deliberately tolerant: records are only
- * used if they have a program name and an https URL, and nothing is ever
+ * used if they have a program name and a link on an approved host, and nothing is ever
  * filled in by AI.
  */
 
@@ -45,19 +46,9 @@ const KEYWORDS: [CategoryId, RegExp][] = [
 
 let cache: { at: number; data: Resource[] } | null = null;
 
-/** Only https links on government domains are kept from the dataset. */
-function isGovUrl(u: string): boolean {
-  try {
-    const url = new URL(u);
-    return url.protocol === "https:" && /(^|\.)[a-z0-9-]+\.gov$/i.test(url.hostname);
-  } catch {
-    return false;
-  }
-}
-
 function pickUrl(r: z.infer<typeof RecordSchema>): string | null {
   for (const u of [r.program_url, r.learn_more_url, r.url_of_online_application]) {
-    if (u && isGovUrl(u.trim())) return u.trim();
+    if (u && isApprovedUrl(u.trim())) return u.trim();
   }
   return null;
 }

@@ -1,24 +1,25 @@
 "use client";
 
-import { ExternalLink, Loader2, MapPin, Phone, ShieldCheck } from "lucide-react";
+import { ChevronDown, ExternalLink, Loader2, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CARE_TEAM_START, CATEGORIES, SUPPORT_TOPICS, type CategoryId } from "@/lib/categories";
 import { CLINIC_HANDLED } from "@/lib/resources/coverage";
-import { FALLBACK_211 } from "@/lib/resources/fallback";
-import { PATHWAY_NEEDS, type SupportPathway } from "@/lib/resources/pathways";
-import type { Resource, ResourceSearchResult } from "@/lib/resources/types";
+import { FALLBACK_211, FALLBACK_NYC311 } from "@/lib/resources/fallback";
+import type { SignalId } from "@/lib/resources/signals";
+import { NEED_NOTE, supportCategories, type PathwayCard as Card } from "@/lib/resources/catalog";
+import type { FallbackInfo, Resource, ResourceSearchResult } from "@/lib/resources/types";
 import { Button } from "../ui/Button";
 import { CATEGORY_ICON } from "./icons";
 import { scrollBehavior } from "./JourneyNav";
 
-/** A request to bring "Find support near me" into view, optionally for one concern. */
+/** A request to bring "Find support" into view, optionally for one concern. */
 export interface SupportFocus {
   category: CategoryId | null;
   n: number;
 }
 
 /**
- * "Find support near me".
+ * "Find support".
  *
  * The AI only contributed the concern CATEGORIES. Every name, description and
  * link below comes from the deterministic resource service (`/api/resources`).
@@ -28,8 +29,11 @@ export function ResourcesSection({
   result,
   onResult,
   focus,
+  signals = [],
 }: {
   categories: CategoryId[];
+  /** Fixed topic ids from the patient's own words (see signals.ts). Never the words themselves. */
+  signals?: SignalId[];
   result: ResourceSearchResult | null;
   onResult: (r: ResourceSearchResult | null) => void;
   focus: SupportFocus | null;
@@ -40,7 +44,7 @@ export function ResourcesSection({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Route first: care-team concerns don't get pushed into community-resource navigation.
-  const lookup = categories.filter((c) => !CLINIC_HANDLED.includes(c));
+  const lookup = supportCategories(categories, signals);
   const clinic = categories.filter((c) => CLINIC_HANDLED.includes(c));
   const community = lookup.length > 0;
   const highlighted = focus?.category ?? null;
@@ -68,7 +72,7 @@ export function ResourcesSection({
       const res = await fetch("/api/resources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ zip, categories: lookup }),
+        body: JSON.stringify({ zip, categories: lookup, signals }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error);
@@ -93,7 +97,7 @@ export function ResourcesSection({
         Where to get help
       </p>
       <h2 id="resources-title" className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
-        {community ? "Find support near me" : "Where to start"}
+        {community ? "Find support" : "Where to start"}
       </h2>
       <p className="mt-2 text-[1.05rem] leading-relaxed text-ink-soft">
         {community
@@ -129,7 +133,7 @@ export function ResourcesSection({
               ZIP code <span className="font-normal text-ink-faint">(optional)</span>
             </label>
             <p id={`${id}-zip-hint`} className="mt-1 text-[0.95rem] text-ink-soft">
-              Your ZIP code helps us find services available near you. It&apos;s used only for this lookup — it
+              Your ZIP code tells us whether you&apos;re in New York City, where LivedCare has options right now. It&apos;s used only for this lookup — it
               isn&apos;t sent to the AI or stored by LivedCare. We never ask for a street address.
             </p>
             <div className="mt-3 flex flex-col gap-3 sm:flex-row">
@@ -181,8 +185,8 @@ export function ResourcesSection({
 
       <div aria-live="polite">{result && <GroupedResults result={result} lookup={lookup} highlighted={highlighted} />}</div>
 
-      {/* 211 only where community or social-service navigation actually fits. */}
-      {community && <TalkToAPerson />}
+      {/* Human navigation only where community or social-service help actually fits. */}
+      {community && <TalkToAPerson result={result} />}
     </section>
   );
 }
@@ -199,44 +203,28 @@ function GroupedResults({
   if (result.zipStatus === "outside_nyc") {
     return (
       <p className="mt-5 rounded-2xl bg-surface p-4 leading-relaxed text-ink-soft ring-1 ring-line">
-        We don&apos;t have listings for that area yet. 211 (below) can help you find local services anywhere in the
-        U.S.
+        LivedCare&apos;s options are for New York City right now. The service below can help you look for support
+        where you live.
       </p>
     );
   }
 
-  // Needs with official pathways show those first; other listings for them may only come
-  // from the official city list. Each listing appears once: under a concern it directly
-  // addresses, else the first it relates to.
-  const fits = (r: Resource, c: CategoryId) => !PATHWAY_NEEDS.includes(c) || r.verification === "official_dataset";
   const groups = lookup.map((c) => ({
     category: c,
-    pathways: result.pathways.filter((p) => p.need === c),
-    items: [] as Resource[],
+    primary: result.pathways.filter((p) => p.need === c && p.placement === "primary"),
+    more: result.pathways.filter((p) => p.need === c && p.placement === "more"),
+    extra: [] as Resource[],
   }));
-  for (const r of result.resources) {
-    const g =
-      groups.find((x) => r.directFor.includes(x.category) && fits(r, x.category)) ??
-      groups.find((x) => r.categories.includes(x.category) && fits(r, x.category));
-    if (g) g.items.push(r);
-  }
-  const shown = groups.filter((g) => g.items.length > 0 || g.pathways.length > 0);
-  const empty = groups.filter((g) => g.items.length === 0 && g.pathways.length === 0);
+  // Extra listings from the city's online benefits list, each under the first concern it relates to.
+  for (const r of result.resources) groups.find((g) => r.categories.includes(g.category))?.extra.push(r);
+  const shown = groups.filter((g) => g.primary.length + g.more.length + g.extra.length > 0);
+  const empty = groups.filter((g) => g.primary.length + g.more.length + g.extra.length === 0);
 
   return (
     <div className="mt-6 space-y-6">
-      {result.containsSampleData && (
-        <p className="flex gap-2 rounded-2xl bg-ask-bg p-3.5 text-[0.95rem] leading-relaxed text-ask-ink ring-1 ring-ask-line">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>
-            <strong>Sample listings.</strong> These point to official program websites, but their details haven&apos;t
-            been re-checked by a person for this prototype. Please confirm on the official site.
-          </span>
-        </p>
-      )}
-
       {shown.map((g) => {
         const Icon = CATEGORY_ICON[g.category];
+        const moreCount = g.more.length + g.extra.length;
         return (
           <div key={g.category} id={`support-${g.category}`} className="scroll-mt-24 lg:scroll-mt-8">
             <div className={`flex items-center gap-3 rounded-2xl ${highlighted === g.category ? "bg-surface/70 p-2 ring-2 ring-talk-dot/50" : ""}`}>
@@ -248,46 +236,44 @@ function GroupedResults({
                 <p className="text-sm text-ink-soft">Because you mentioned {CATEGORIES[g.category].label.toLowerCase()}</p>
               </div>
             </div>
-            {g.pathways.length > 0 && <PathwayList pathways={g.pathways} />}
-            {g.pathways.length > 0 && g.items.length > 0 && (
-              <div className="mt-4">
-                <p className="text-xs font-bold uppercase tracking-wide text-ink-faint">More city programs that may be worth exploring</p>
+            {NEED_NOTE[g.category] && <p className="mt-2 text-[0.95rem] leading-relaxed text-ink-soft">{NEED_NOTE[g.category]}</p>}
+            {g.primary.length > 0 && (
+              <ul className="mt-3 space-y-3" aria-label="Ways to get support">
+                {g.primary.map((p) => (
+                  <PathwayCard key={p.id} p={p} />
+                ))}
+              </ul>
+            )}
+            {moreCount > 0 && (
+              <details className="group mt-3 rounded-2xl" open={g.primary.length === 0}>
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-xl px-1 font-semibold text-brand-700 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-500">
+                  More options ({moreCount})
+                  <ChevronDown className="h-4 w-4 transition group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+                </summary>
                 <ul className="mt-2 space-y-3">
-                  {g.items.map((r) => (
+                  {g.more.map((p) => (
+                    <PathwayCard key={p.id} p={p} />
+                  ))}
+                  {g.extra.map((r) => (
                     <ResourceCard key={r.id} r={r} />
                   ))}
                 </ul>
-              </div>
+              </details>
             )}
-            {g.pathways.length === 0 && (["direct", "broader"] as const).map((kind) => {
-              const items = g.items.filter((r) => (kind === "direct") === r.directFor.includes(g.category));
-              if (items.length === 0) return null;
-              return (
-                <div key={kind} className="mt-3">
-                  <p className="text-xs font-bold uppercase tracking-wide text-ink-faint">
-                    {kind === "direct" ? "Directly related to this concern" : "Broader support that may be worth exploring"}
-                  </p>
-                  <ul className="mt-2 space-y-3">
-                    {items.map((r) => (
-                      <ResourceCard key={r.id} r={r} />
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
           </div>
         );
       })}
 
       {empty.length > 0 && (
         <p className="rounded-2xl bg-surface/80 px-4 py-3 text-[0.95rem] leading-relaxed text-ink-soft ring-1 ring-line">
-          We don&apos;t have listings yet for {empty.map((g) => CATEGORIES[g.category].label.toLowerCase()).join(", ")}.
-          A person at 211 can help you look.
+          We don&apos;t have a specific option yet for {empty.map((g) => CATEGORIES[g.category].label.toLowerCase()).join(", ")}.
+          NYC311 (below) can help you look.
         </p>
       )}
 
       <p className="text-sm leading-relaxed text-ink-faint">
-        Programs have their own rules about who can use them. LivedCare can&apos;t tell you whether you qualify.
+        Programs have their own rules about who can use them. LivedCare can&apos;t tell you whether you qualify, and
+        it doesn&apos;t share what you wrote with these sites.
       </p>
     </div>
   );
@@ -336,44 +322,33 @@ function ResourceCard({ r }: { r: Resource }) {
   );
 }
 
-/** Action-oriented official pathways for one need (e.g. food). Fixed data from pathways.ts. */
-function PathwayList({ pathways }: { pathways: SupportPathway[] }) {
-  return (
-    <>
-      <ul className="mt-3 space-y-3" aria-label="Ways to get support">
-        {pathways.map((p) => (
-          <PathwayCard key={p.id} p={p} />
-        ))}
-      </ul>
-      <p className="mt-3 text-[0.95rem] leading-relaxed text-ink-soft">
-        <span className="font-semibold text-ink">Not sure where to start? </span>
-        <a href="#talk-211" className="font-semibold text-brand-700 underline underline-offset-4">
-          A person at 211 can help you sort through options
-        </a>
-        .
-      </p>
-    </>
-  );
+function reviewedText(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  return Number.isNaN(d.getTime())
+    ? date
+    : d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
-function PathwayCard({ p }: { p: SupportPathway }) {
+/** One catalog option: goal, provider, short explanation, one action, caveat, source. Fixed data only. */
+function PathwayCard({ p }: { p: Card }) {
   return (
-    <li className="rounded-3xl bg-surface p-5 shadow-card ring-1 ring-line" data-pathway={p.id}>
+    <li className="rounded-3xl bg-surface p-5 shadow-card ring-1 ring-line" data-pathway={p.id} data-placement={p.placement}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-lg font-bold leading-snug">{p.group}</h4>
+        <h4 className="text-lg font-bold leading-snug">{p.goal}</h4>
         <span className="inline-flex items-center gap-1 rounded-lg bg-canvas px-2 py-0.5 text-xs font-bold text-ink-soft ring-1 ring-line">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Official NYC resource
+          {p.sourceLabel}
         </span>
       </div>
       <p className="mt-1 text-sm font-semibold text-ink-soft">
-        {p.supportType} · {p.name}
+        {p.kindLabel} · {p.name}
       </p>
+      {p.condition && (
+        <p className="mt-2 inline-block rounded-lg bg-ask-bg px-2.5 py-1 text-sm font-semibold text-ask-ink ring-1 ring-ask-line">
+          {p.condition}
+        </p>
+      )}
       <p className="mt-2 leading-relaxed">{p.description}</p>
-      <p className="mt-2 text-[0.95rem] leading-relaxed text-ink-soft">
-        <span className="font-semibold text-ink">Why this may help: </span>
-        {p.whyItMayHelp}
-      </p>
       <p className="mt-2 rounded-xl bg-canvas px-3 py-2 text-sm leading-relaxed text-ink-soft ring-1 ring-line">
         <span className="font-semibold text-ink">Potentially relevant — eligibility not checked.</span> {p.eligibilityNote}
       </p>
@@ -385,38 +360,60 @@ function PathwayCard({ p }: { p: SupportPathway }) {
       >
         {p.actionLabel}
         <ExternalLink className="h-4 w-4" aria-hidden="true" />
-        <span className="sr-only">(opens the official website in a new tab)</span>
+        <span className="sr-only">(opens the provider&apos;s website in a new tab)</span>
       </a>
       <p className="mt-2 text-xs leading-relaxed text-ink-faint">
-        Source: {p.sourceLabel}
-        {p.verifiedOn ? ` · last checked ${p.verifiedOn}` : " · please confirm details on the official site"}
+        Source:{" "}
+        <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+          {p.operator}
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>{" "}
+        · Source information reviewed {reviewedText(p.sourceReviewedOn)}. Not confirmed with the provider — please check
+        details on their site.
       </p>
     </li>
   );
 }
 
-function TalkToAPerson() {
+function TalkToAPerson({ result }: { result: ResourceSearchResult | null }) {
+  // Before a ZIP lookup, and in NYC: NYC311. Outside NYC: 211 (no claim of local coverage).
+  const main: FallbackInfo = result?.fallback ?? FALLBACK_NYC311;
+  const secondary: FallbackInfo | null = result ? result.secondaryFallback : FALLBACK_211;
   return (
-    <aside aria-labelledby="talk-211" className="mt-6 flex gap-4 rounded-3xl bg-surface p-5 shadow-card ring-1 ring-brand-100 sm:p-6">
+    <aside
+      aria-labelledby="talk-person"
+      data-fallback={main.id}
+      className="mt-6 flex gap-4 rounded-3xl bg-surface p-5 shadow-card ring-1 ring-brand-100 sm:p-6"
+    >
       <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-brand-100">
         <Phone className="h-6 w-6" aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <p className="text-sm font-bold text-brand-700">{FALLBACK_211.title}</p>
-        <h3 id="talk-211" className="mt-0.5 text-xl font-bold">
-          Talk to a person
+        <p className="text-sm font-bold text-brand-700">{main.title}</p>
+        <h3 id="talk-person" className="mt-0.5 text-xl font-bold">
+          {main.heading}
         </h3>
-        <p className="mt-1 leading-relaxed text-ink-soft">{FALLBACK_211.body}</p>
+        <p className="mt-1 leading-relaxed text-ink-soft">{main.body}</p>
         <a
-          href={FALLBACK_211.url}
+          href={main.url}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-2 inline-flex min-h-11 items-center gap-1.5 font-semibold text-brand-700 underline underline-offset-4"
         >
-          {FALLBACK_211.urlLabel}
+          {main.urlLabel}
           <ExternalLink className="h-4 w-4" aria-hidden="true" />
           <span className="sr-only">(opens in a new tab)</span>
         </a>
+        <p className="text-xs text-ink-faint">Source: {main.sourceLabel}</p>
+        {secondary && (
+          <p className="mt-2 text-[0.95rem] leading-relaxed text-ink-soft">
+            {result ? "Outside New York State? " : "Outside New York City? "}
+            <a href={secondary.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 underline underline-offset-4">
+              {secondary.urlLabel}
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </p>
+        )}
       </div>
     </aside>
   );

@@ -223,17 +223,17 @@ export function roleDescription(role: string): string {
  * `hasLocalSupport()` in `resources/coverage.ts` (deterministic directory data).
  */
 export const SUPPORT_TOPICS: Partial<Record<CategoryId, { group: string; cta: string }>> = {
-  transportation: { group: "Help getting to appointments", cta: "Find transportation support near me" },
+  transportation: { group: "Help getting to appointments", cta: "Find transportation support" },
   medication_cost: { group: "Help with medication costs", cta: "Find cost-support resources" },
   insurance: { group: "Help with insurance and coverage", cta: "Find insurance help" },
   equipment_cost: { group: "Help with equipment or supplies", cta: "Find supply-cost support" },
-  food_diet: { group: "Help with food", cta: "Find food support near me" },
+  food_diet: { group: "Help with food", cta: "Find food support" },
   caregiving: { group: "Help with childcare or caregiving", cta: "Find caregiving support" },
   housing: { group: "Help with housing", cta: "Find housing support" },
   accessibility: { group: "Help with accessibility", cta: "Find accessibility support" },
   support_at_home: { group: "Support at home", cta: "Find support at home" },
   work_schedule: { group: "Help with work and scheduling", cta: "Find work-related support" },
-  other: { group: "Other support", cta: "Find support near me" },
+  other: { group: "Other support", cta: "Find support" },
 };
 
 /**

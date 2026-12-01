@@ -1,4 +1,4 @@
-import type { SupportPathway } from "./pathways";
+import type { PathwayCard } from "./catalog-types";
 import type { CategoryId } from "../categories";
 
 /**
@@ -10,7 +10,7 @@ import type { CategoryId } from "../categories";
  */
 export type VerificationStatus = "verified" | "official_dataset" | "sample_unverified";
 
-export type ProviderId = "nyc_open_data" | "nyc_benefits_platform" | "verified_local";
+export type ProviderId = "nyc_open_data" | "nyc_benefits_platform";
 
 export interface Resource {
   id: string;
@@ -48,21 +48,27 @@ export interface ResourceProvider {
 }
 
 export interface FallbackInfo {
+  id: string;
   title: string;
+  heading: string;
   body: string;
   url: string;
   urlLabel: string;
+  sourceLabel: string;
 }
 
 export interface ResourceSearchResult {
-  /** Action-oriented official pathways for needs that have them (deterministic, see pathways.ts). */
-  pathways: SupportPathway[];
+  /** Catalog options for the patient's concerns (deterministic, see catalog.ts). */
+  pathways: PathwayCard[];
   zipStatus: "nyc" | "outside_nyc";
   borough: Borough | null;
   resources: Resource[];
   /** Categories the patient has concerns about that we have no listings for. */
   uncoveredCategories: CategoryId[];
   providersUsed: { id: ProviderId; name: string; ok: boolean }[];
+  /** Human navigation for this location (NYC311 in NYC, 211 elsewhere). */
   fallback: FallbackInfo;
+  /** The national 211 site, also offered outside NYC. */
+  secondaryFallback: FallbackInfo | null;
   containsSampleData: boolean;
 }

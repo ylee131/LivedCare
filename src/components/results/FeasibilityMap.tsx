@@ -1,9 +1,10 @@
 "use client";
 
 import { ArrowRight, Check, ChevronDown, CircleHelp, Layers, MapPin, Quote, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 import { CATEGORIES, SUPPORT_TOPICS, type CategoryId } from "@/lib/categories";
 import { hasLocalSupport } from "@/lib/resources/coverage";
+import type { SignalId } from "@/lib/resources/signals";
 import type { CarePlanStep, FeasibilityIssue, Interaction, MissingInfo, StepStatus } from "@/lib/schema";
 import { STATUS_META } from "../ui/StatusPill";
 import { CATEGORY_ICON } from "./icons";
@@ -20,6 +21,9 @@ import { CATEGORY_ICON } from "./icons";
  *  - unclear:  not enough information.
  */
 type LinkKind = "stated" | "inferred" | "possible" | "unclear";
+
+/** Whether a concern has catalog options for what the patient said (no dead-end "Find support" links). */
+const SupportCheck = createContext<(c: CategoryId) => boolean>((c) => hasLocalSupport(c));
 
 function linkKind(issue: FeasibilityIssue, stepId: string | null): LinkKind {
   if (issue.certainty === "PATIENT_STATED") {
@@ -124,7 +128,10 @@ export function FeasibilityMap({
   onExplore,
   onFindSupport,
   planUncertain = false,
+  signals = [],
 }: {
+  /** Fixed topic ids from the patient's own words (see resources/signals.ts). */
+  signals?: SignalId[];
   steps: CarePlanStep[];
   issues: FeasibilityIssue[];
   interactions: Interaction[];
@@ -137,6 +144,7 @@ export function FeasibilityMap({
   /** Jump to "Where to get help" for a concern category (only offered when listings exist). */
   onFindSupport: (category: CategoryId | null) => void;
 }) {
+  const supportCheck = useCallback((c: CategoryId) => hasLocalSupport(c, signals), [signals]);
   const byId = new Map(issues.map((i) => [i.id, i]));
   const unlinked = issues.filter((i) => i.connectedStepIds.length === 0);
   const general = missing.filter((m) => !m.stepId);
@@ -151,6 +159,7 @@ export function FeasibilityMap({
   ];
 
   return (
+    <SupportCheck.Provider value={supportCheck}>
     <section id="map" aria-labelledby="map-title" className="scroll-mt-24 lg:scroll-mt-8">
       <h2 id="map-title" className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">
         How your plan fits your life
@@ -232,6 +241,7 @@ export function FeasibilityMap({
         step looks different from your instructions, trust your care team.
       </p>
     </section>
+    </SupportCheck.Provider>
   );
 }
 
@@ -261,6 +271,7 @@ function StepNode({
   onFindSupport: (category: CategoryId | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const hasSupport = useContext(SupportCheck);
   const m = STATUS_META[step.status];
   const hasDetail = issues.length > 0 || step.isAmbiguous || missing.length > 0;
   // Offer "What would help?" only at a concern's primary step, to avoid repeating it.
@@ -268,10 +279,10 @@ function StepNode({
   const allExplored = !!explorable && explored.has(explorable.id);
   // Support links only at the concern's primary step AND only when the directory has listings for it (no dead ends).
   const supportCategories = [
-    ...new Set(issues.filter((i) => primaryFor(i.id) === index && hasLocalSupport(i.category)).map((i) => i.category)),
+    ...new Set(issues.filter((i) => primaryFor(i.id) === index && hasSupport(i.category)).map((i) => i.category)),
   ];
   const supportLabel =
-    supportCategories.length === 1 ? (SUPPORT_TOPICS[supportCategories[0]]?.cta ?? "Find support near me") : "Find support near me";
+    supportCategories.length === 1 ? (SUPPORT_TOPICS[supportCategories[0]]?.cta ?? "Find support") : "Find support";
   const detailId = `${step.id}-detail`;
 
   return (
@@ -450,7 +461,8 @@ function IssueDetail({
   onFindSupport: (category: CategoryId | null) => void;
 }) {
   const kind = linkKind(issue, stepId);
-  const topic = hasLocalSupport(issue.category) ? SUPPORT_TOPICS[issue.category] : undefined;
+  const hasSupport = useContext(SupportCheck);
+  const topic = hasSupport(issue.category) ? SUPPORT_TOPICS[issue.category] : undefined;
   const label =
     issue.evidenceSource === "patient_text"
       ? issue.certainty === "PATIENT_STATED"

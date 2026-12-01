@@ -45,44 +45,62 @@ async function toResults(page: Page) {
   await expect(page.locator("#resources")).toBeVisible();
 }
 
-test("food concern shows official NYC support pathways with one action each", async ({ page }) => {
+test("food concern: three distinct first options, more behind the expansion, same providers in the summary", async ({ page }) => {
   await toResults(page);
+  const sent: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/resources")) sent.push(req.postData() ?? "");
+  });
   const section = page.locator("#resources");
   await section.getByLabel(/ZIP code/).fill("10458");
   await section.getByRole("button", { name: /Find support/ }).click();
 
-  const cards = section.locator("[data-pathway]");
-  await expect(cards).toHaveCount(4);
-  const expectCard = async (id: string, heading: string, action: RegExp, href: string) => {
-    const card = section.locator(`[data-pathway="${id}"]`);
-    await expect(card.getByRole("heading")).toHaveText(heading);
-    await expect(card.getByRole("link", { name: action })).toHaveAttribute("href", href);
-    await expect(card).toContainText("Official NYC resource");
-    await expect(card).toContainText("Potentially relevant — eligibility not checked.");
-    await expect(card).toContainText(/Why this may help/);
-    await expect(card).toContainText(/Source: /);
-  };
-  await expectCard("food-help-nyc", "Find food near me", /Find food locations/, "https://finder.nyc.gov/foodhelp/");
-  await expectCard("access-nyc-screener", "Help paying for groceries", /Check potential eligibility/, "https://access.nyc.gov/eligibility/");
-  await expectCard("hra-partner-organizations", "Get help applying", /Find someone to help/, "https://www.nyc.gov/site/hra/partners/find-a-partner-organization.page");
-  await expectCard("medicaid-social-care-network", "Medicaid-related food support", /Social Care Networks/, "https://www.nyc.gov/site/hra/help/social-care-network.page");
-  await expect(section.locator('[data-pathway="medicaid-social-care-network"]')).toContainText("If you have Medicaid");
-  await expect(section.locator('[data-pathway="hra-partner-organizations"]')).toContainText("Source: NYC Human Resources Administration");
+  // Only the ZIP, concern types, and fixed topic ids are sent — never the patient's words.
+  await expect(section.locator('[data-pathway][data-placement="primary"]')).toHaveCount(3);
+  expect(sent).toHaveLength(1);
+  expect(Object.keys(JSON.parse(sent[0])).sort()).toEqual(["categories", "signals", "zip"]);
+  expect(sent[0]).not.toMatch(/pantry|groceries|diabetes/i);
+
+  const primary = section.locator('[data-pathway][data-placement="primary"]');
+  await expect(primary.nth(0)).toHaveAttribute("data-pathway", "nyc-food-help");
+  await expect(primary.nth(1)).toHaveAttribute("data-pathway", "lemontree-food-navigation");
+  await expect(primary.nth(2)).toHaveAttribute("data-pathway", "nyc-snap");
+  await expect(section.getByText(/These are optional\. If your main question is how to make the food plan work/)).toBeVisible();
+
+  const card = section.locator('[data-pathway="nyc-food-help"]');
+  await expect(card.getByRole("heading")).toHaveText("Find free food");
+  await expect(card.getByRole("link", { name: /Find free food locations/ })).toHaveAttribute("href", "https://finder.nyc.gov/foodhelp/");
+  await expect(card).toContainText("Official NYC resource");
+  await expect(card).toContainText("Potentially relevant — eligibility not checked.");
+  await expect(card).toContainText("Source information reviewed December 1, 2026");
+  await expect(section.locator('[data-pathway="lemontree-food-navigation"]')).toContainText("Nonprofit organization");
+  await expect(section.locator('[data-pathway="lemontree-food-navigation"]')).toContainText("Help from a person");
+
+  // Further options stay behind "More options", including conditional Medicaid information.
+  const more = section.locator('[data-pathway][data-placement="more"]');
+  await expect(more.first()).toBeHidden();
+  await section.getByText(/^More options/).click();
+  await expect(section.locator('[data-pathway="ny-social-care-networks"]')).toContainText("If you have Medicaid");
+  await expect(section.locator('[data-pathway="glwd-meals"]')).toHaveCount(0);
 
   const text = (await section.innerText()).replace(/\s+/g, " ");
-  expect(text).toContain("Find food locations near you using NYC's official food locator.");
-  expect(text).not.toMatch(/Sample listing|bronxfoodhelp|Food Pantry Network|(?<!whether )you qualify|\bAPI\b|Socrata|dataset|kvhd/i);
+  expect(text).not.toMatch(/Sample listing|bronxfoodhelp|Food Pantry Network|(?<!whether )you qualify|\bAPI\b|Socrata|dataset|kvhd|near you/i);
   expect(text).not.toMatch(/\bverified\b|\bChecked\b/);
-  await expect(section.getByText("Not sure where to start?").first()).toBeVisible();
+  await expect(section.locator('[data-fallback="nyc311-general-navigation"]')).toBeVisible();
+
+  // The printable summary lists the same first-screen providers, once each.
+  const summaryIds = await page.locator("#summary [data-summary-pathways] [data-pathway]").evaluateAll((els) => els.map((e) => e.getAttribute("data-pathway")));
+  expect(summaryIds).toEqual(["nyc-food-help", "lemontree-food-navigation", "nyc-snap"]);
+  await expect(page.locator("#summary")).toContainText("portal.311.nyc.gov");
 });
 
-test("if the support lookup fails, the patient sees a calm message and 211", async ({ page }) => {
+test("if the support lookup fails, the patient sees a calm message and NYC311", async ({ page }) => {
   await toResults(page);
   await page.route("**/api/resources", (r) => r.fulfill({ status: 500, json: { error: "We couldn't look up resources. Please try again." } }));
   const section = page.locator("#resources");
   await section.getByLabel(/ZIP code/).fill("10458");
   await section.getByRole("button", { name: /Find support/ }).click();
   await expect(section.getByRole("alert")).toContainText(/couldn't look up resources/i);
-  await expect(section.locator("#talk-211")).toBeVisible();
+  await expect(section.locator('[data-fallback="nyc311-general-navigation"]')).toBeVisible();
   await expect(section.locator("[data-pathway]")).toHaveCount(0);
 });

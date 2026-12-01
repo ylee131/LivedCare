@@ -167,6 +167,12 @@ export default function PrivacyPage() {
             LivedCare&apos;s server only to look up resource listings. It isn&apos;t sent to Anthropic or stored by
             LivedCare. We never ask for a street address.
           </p>
+          <p>
+            Along with your ZIP code, LivedCare sends the types of concerns found and a few fixed topic labels (for
+            example &ldquo;rent or eviction&rdquo;) that your browser picks out from your words. Your own words are not
+            sent for this lookup. Links to other organizations open their websites; LivedCare doesn&apos;t send them
+            your ZIP code or anything you wrote. Those sites have their own privacy practices.
+          </p>
         </Section>
 
         <Section icon={<Lock className="h-5 w-5" aria-hidden="true" />} title="Security">

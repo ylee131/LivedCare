@@ -58,7 +58,7 @@ export function NextSteps({
     ...(!showSupport ? [] : [{
       id: "support",
       icon: MapPin,
-      title: "Find support near me",
+      title: "Find support",
       body: "Explore resource listings related to what you shared — or talk to a person.",
       meta: "Uses your ZIP code only",
       tone: "warm" as const,

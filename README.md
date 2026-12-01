@@ -93,8 +93,8 @@ analyze.ts (server-only)
 Browser renders the Care Plan Check
   │  POST /api/resources {zip, categories}   ← only after barriers are shown
   ▼
-resources/service.ts → support pathways (fixed official links per need; food today)
-                     → providers (NYC Open Data* · NYC Benefits Platform (planned) · curated listings) → 211 fallback
+resources/service.ts → catalog pathways (57 reviewed records; routing in catalog.ts)
+                     → providers (NYC Open Data* · NYC Benefits Platform (planned)) → NYC311 / 211 fallback
 ```
 
 **The AI decides reasoning, never resource facts.** Claude can say "this patient may want transportation help". Only the resource service can say which program, link, or description to show.
@@ -158,8 +158,9 @@ LivedCare does **not** claim to be HIPAA compliant, "completely private", never 
 
 - **Not for real patient data yet.** This is a prototype for synthetic or de-identified information.
 
-- **Resource data is sample data in this build.** The curated NYC listings point to official program websites but have not been re-verified by a person. The build environment had no internet access. They are labeled "Sample listing" in the UI. The NYC Open Data provider is implemented but **disabled by default** until its dataset id and field names are confirmed against data.cityofnewyork.us.
-- **Food support pathways** (`src/lib/resources/pathways.ts`) link to official NYC sources: Food Help NYC (find food locations), the ACCESS NYC screener ("Check potential eligibility"), HRA's Find a Partner Organization (help applying), and, conditionally ("If you have Medicaid…"), HRA's Social Care Network page. They are fixed data chosen by concern category only, limited to official domains, and never claim eligibility. They are labeled "Official NYC resource" with their source, but `verifiedOn` stays empty until a person has opened and checked each link (this build environment could not reach those sites). If the optional NYC Open Data list is on, only its government-domain records can add "more city programs"; if it fails, the pathways still show.
+- **Resource data was reviewed from public sources, not confirmed with providers.** No service availability, capacity, or eligibility has been checked. The NYC Open Data provider is implemented but **disabled by default** until its dataset id and field names are confirmed against data.cityofnewyork.us.
+- **Resource catalog** (`src/lib/resources/catalog-data.ts`, routing in `catalog.ts`): 57 records imported from the LivedCare NYC Resource Catalog (source information reviewed from public pages on December 1, 2026; no provider calls, applications, or eligibility checks). 40 are active and 17 are kept but inactive because their conditions (age, diagnosis, NYCHA residence, H+H patient status…) can't be confirmed without collecting sensitive information. Each concern shows at most three different kinds of help first, with more behind "More options". Narrow programs need the patient's own words (for example, Access-A-Ride needs a described disability-related transit difficulty, not just "no car"); prerequisites LivedCare can't confirm are shown as "If you have Medicaid…". Links go only to exact approved hosts and carry no patient data. Cards show "Source information reviewed", never "verified": `humanVerifiedOn` stays empty until a person confirms an entry with its provider. In NYC the general fallback is NYC311; elsewhere in New York State it is the 211 New York regional directory; outside New York it is 211.org.
+- **Support signals** (`src/lib/resources/signals.ts`): the browser reads a few fixed topics from the patient's own words ("behind on rent", "can't afford the bus fare"). Only these ids, never the words, go to `/api/resources`. They never change the AI analysis.
 - Resource listings are NYC-only, and some concern types (e.g. equipment or supplies, work scheduling) have no listings yet. Those concerns get no "find support" link; the patient is pointed to 211. Outside NYC, users get the 211 fallback.
 - The guardrails are rule-based. They catch clear failures, not every subtle one, and are tuned for English.
 - Evaluation cases are synthetic and few. Live results vary run to run and should be tracked over time.

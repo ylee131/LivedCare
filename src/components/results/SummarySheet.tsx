@@ -3,8 +3,9 @@
 import { Check, Copy, FileDown, Printer, RotateCcw } from "lucide-react";
 import { useId, useState } from "react";
 import { CATEGORIES } from "@/lib/categories";
-import type { SupportPathway } from "@/lib/resources/pathways";
-import type { Resource } from "@/lib/resources/types";
+import type { PathwayCard } from "@/lib/resources/catalog";
+import { FALLBACK_NYC311 } from "@/lib/resources/fallback";
+import type { FallbackInfo, Resource } from "@/lib/resources/types";
 import type { AnalysisResult } from "@/lib/schema";
 import type { FlowInput } from "../flow/CheckFlow";
 import { Button } from "../ui/Button";
@@ -18,6 +19,7 @@ export function SummarySheet({
   onNote,
   resources,
   pathways = [],
+  fallback = null,
   showResources = true,
   onStartOver,
 }: {
@@ -26,7 +28,9 @@ export function SummarySheet({
   note: string;
   onNote: (v: string) => void;
   resources: Resource[];
-  pathways?: SupportPathway[];
+  /** The cards shown on the first screen of "Where to get help". */
+  pathways?: PathwayCard[];
+  fallback?: FallbackInfo | null;
   /** Hidden when nothing the patient shared calls for community resources. */
   showResources?: boolean;
   onStartOver: () => void;
@@ -162,29 +166,34 @@ export function SummarySheet({
 
       {(showResources || resources.length > 0 || pathways.length > 0) && (
       <SheetBlock title="Resources I may want to explore">
-        {resources.length === 0 && pathways.length === 0 ? (
-          <p className="text-ink-soft">
-            Not sure where to start? 211 can help connect you with community and social services (211.org).
-          </p>
-        ) : (
-          <ul className="space-y-1.5">
-            {pathways.map((p) => (
-              <li key={p.id}>
+        {pathways.length > 0 && (
+          <ul className="space-y-1.5" data-summary-pathways>
+            {[...new Map(pathways.map((p) => [p.name, p])).values()].map((p) => (
+              <li key={p.id} data-pathway={p.id}>
                 <span className="font-semibold">
                   {p.condition ? `${p.condition}: ` : ""}
                   {p.name}
                 </span>
-                <span className="text-ink-soft"> ({p.group.toLowerCase()}) — {shortUrl(p.url)}</span>
+                <span className="text-ink-soft">
+                  {" "}
+                  ({p.goal.toLowerCase()}) — {shortUrl(p.url)}
+                </span>
               </li>
             ))}
             {resources.map((r) => (
               <li key={r.id}>
                 <span className="font-semibold">{r.name}</span>
                 <span className="text-ink-soft"> — {shortUrl(r.url)}</span>
-                {r.verification === "sample_unverified" && <span className="text-ink-faint"> (sample listing — confirm details)</span>}
               </li>
             ))}
           </ul>
+        )}
+        <p className={`text-ink-soft ${pathways.length > 0 ? "mt-2" : ""}`}>
+          {(fallback ?? FALLBACK_NYC311).title} {(fallback ?? FALLBACK_NYC311).heading}:{" "}
+          {shortUrl((fallback ?? FALLBACK_NYC311).url)}
+        </p>
+        {pathways.length > 0 && (
+          <p className="mt-1 text-sm text-ink-faint">Potentially relevant — eligibility not checked. Each provider decides.</p>
         )}
       </SheetBlock>
       )}

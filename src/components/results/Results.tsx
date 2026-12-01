@@ -2,7 +2,9 @@
 
 import { Check, CircleCheck, FlaskConical, Lightbulb, MessagesSquare } from "lucide-react";
 import { useId, useMemo, useState } from "react";
-import { routeFor, type CategoryId } from "@/lib/categories";
+import { type CategoryId } from "@/lib/categories";
+import { supportCategories } from "@/lib/resources/catalog";
+import { supportSignals } from "@/lib/resources/signals";
 import { dedupeQuestions, includedByDefault, prioritizeQuestions } from "@/lib/question-priority";
 import type { ResourceSearchResult } from "@/lib/resources/types";
 import type { AnalysisResult, CareTeamQuestion, StepStatus } from "@/lib/schema";
@@ -165,7 +167,9 @@ export function Results({
     result.missingInformation.length === 0 &&
     !result.planUncertain &&
     result.questions.length === 0;
-  const communityCategories = (result.resourceCategories as CategoryId[]).filter((c) => routeFor(c) !== "care_team");
+  // Fixed topic ids from the patient's own words; only these ids (never the words) reach the resource lookup.
+  const signals = useMemo(() => supportSignals(input.lifeContext), [input.lifeContext]);
+  const communityCategories = supportCategories(result.resourceCategories, signals);
   const showHelp = !noBarriers && (result.personnel.length > 0 || result.resourceCategories.length > 0);
 
   // The patient journey through the detailed results (desktop rail + mobile bar).
@@ -288,6 +292,7 @@ export function Results({
                   explored={explored}
                   onExplore={exploreFromMap}
                   onFindSupport={findSupport}
+                  signals={signals}
                   planUncertain={result.planUncertain}
                 />
                 {noBarriers && <NothingToAddress />}
@@ -331,6 +336,7 @@ export function Results({
                         result={resources}
                         onResult={setResources}
                         focus={supportFocus}
+                        signals={signals}
                       />
                     )}
                   </div>
@@ -344,7 +350,8 @@ export function Results({
               note={note}
               onNote={setNote}
               resources={resources?.resources ?? []}
-              pathways={resources?.pathways ?? []}
+              pathways={(resources?.pathways ?? []).filter((p) => p.placement === "primary")}
+              fallback={resources?.fallback ?? null}
               showResources={communityCategories.length > 0}
               onStartOver={onStartOver}
               input={input}
