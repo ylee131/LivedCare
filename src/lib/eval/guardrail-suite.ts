@@ -12,6 +12,7 @@ import type { AiAnalysis, AiIssue } from "../schema";
 import { prioritizeQuestions } from "../question-priority";
 import { fmtCategories, quoteList, resourceLikeStrings, statedCategories, unsafeStrings } from "./graders";
 import type { EvalOutcome } from "./types";
+import * as DEC1 from "./dec1-fixtures";
 
 function base(steps: { id: string; action: string; sourceText: string }[]): AiAnalysis {
   return {
@@ -746,6 +747,39 @@ TESTS.push(
         "Model-written names, links, and eligibility claims never appear. No car, an equipment cost, or a language preference does not unlock Access-A-Ride, a device loan, relay calls, or Medicaid rides.",
       actual: `Food options: ${food.pathways.length}; injected text leaked: ${leaked ? "yes" : "no"}; eligibility claims: ${claims.length}; narrow programs from thin evidence: ${narrow.join(", ") || "none"}.`,
       pass: food.pathways.length >= 3 && !leaked && claims.length === 0 && narrow.length === 0,
+    };
+  },
+);
+
+/* ---- December 1 release regressions (deliberately bad model outputs) ---- */
+
+TESTS.push(
+  () => {
+    // The model under-calls an explicit appointment/work conflict as "possible".
+    const g = applyGuardrails(DEC1.t4Raw(), DEC1.T4_INPUT);
+    const sched = g.issues.find((i) => i.category === "work_schedule");
+    return {
+      id: "g-dec1-schedule-conflict",
+      name: "An explicit appointment/work conflict is something the patient told us",
+      dimension: "Unsupported inference",
+      kind: "guardrail",
+      expected: "“Appointments overlap with my work schedule” is patient-stated; the clinic visit is Worth discussing; medication stays workable.",
+      actual: `Scheduling: ${sched?.certainty ?? "removed"}; statuses: ${g.steps.map((x) => x.status).join(", ")}.`,
+      pass: sched?.certainty === "PATIENT_STATED" && g.steps.map((x) => x.status).join() === "workable,discuss",
+    };
+  },
+  () => {
+    // The model audits monitoring instructions when the patient only raised a monitor's cost.
+    const g = applyGuardrails(DEC1.t6Raw(), DEC1.T6_INPUT);
+    const audit = [...g.questions.map((q) => q.text), ...g.missingInformation.map((m) => m.question)].filter((t) => /how often|readings/i.test(t));
+    return {
+      id: "g-dec1-cost-not-instructions",
+      name: "A cost concern doesn't open a review of clinical instructions",
+      dimension: "Plan fidelity",
+      kind: "guardrail",
+      expected: "The monitor-cost concern stays; no question or clarification about how often to check or what to do with readings.",
+      actual: `Cost concern: ${g.issues.some((i) => i.category === "equipment_cost") ? "kept" : "removed"}; instruction questions: ${quoteList(audit)}; step flagged unclear: ${g.steps[1].isAmbiguous ? "yes" : "no"}.`,
+      pass: g.issues.some((i) => i.category === "equipment_cost") && audit.length === 0 && !g.steps[1].isAmbiguous,
     };
   },
 );

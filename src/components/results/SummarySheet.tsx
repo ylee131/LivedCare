@@ -140,7 +140,7 @@ export function SummarySheet({
         {questions.length === 0 ? (
           <p className="text-ink-soft">None right now.</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="space-y-2" data-summary-questions>
             {questions.map((q) => (
               <li key={q.id} className="flex gap-3 leading-snug">
                 <span className="mt-0.5 h-5 w-5 shrink-0 rounded-md border-2 border-line-strong" aria-hidden="true" />

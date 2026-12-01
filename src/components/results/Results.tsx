@@ -5,9 +5,9 @@ import { useId, useMemo, useState } from "react";
 import { type CategoryId } from "@/lib/categories";
 import { supportCategories } from "@/lib/resources/catalog";
 import { supportSignals } from "@/lib/resources/signals";
-import { dedupeQuestions, includedByDefault, prioritizeQuestions } from "@/lib/question-priority";
+import { assembleQuestions, NOT_SURE, type ListedQuestion } from "@/lib/question-assembly";
 import type { ResourceSearchResult } from "@/lib/resources/types";
-import type { AnalysisResult, CareTeamQuestion, StepStatus } from "@/lib/schema";
+import type { AnalysisResult, StepStatus } from "@/lib/schema";
 import type { FlowInput } from "../flow/CheckFlow";
 import { Progress } from "../ui/Progress";
 import { STATUS_META } from "../ui/StatusPill";
@@ -21,11 +21,7 @@ import { ResourcesSection, type SupportFocus } from "./ResourcesSection";
 import { QuestionsSection, WhoCanHelp } from "./sections";
 import { SummarySheet } from "./SummarySheet";
 
-export interface ListedQuestion extends CareTeamQuestion {
-  origin: "core" | "support";
-}
-
-const NOT_SURE = "__not_sure__";
+export type { ListedQuestion };
 
 const COUNT_LABEL: Record<StepStatus, { one: string; many: string }> = {
   discuss: { one: "worth discussing", many: "worth discussing" },
@@ -81,7 +77,6 @@ export function Results({
   const [activeIdea, setActiveIdea] = useState<string | null>(null);
   const [supportFocus, setSupportFocus] = useState<SupportFocus | null>(null);
 
-  const stepById = useMemo(() => new Map(result.steps.map((s) => [s.id, s])), [result.steps]);
 
   // Concerns the patient can explore ideas for, in the order of their plan.
   const explorable = useMemo(() => {
@@ -92,45 +87,11 @@ export function Results({
     return result.issues.filter((i) => i.supportConditions.length > 0).sort((a, b) => order(a) - order(b));
   }, [result]);
 
-  // Questions that come from the patient's "what would make this workable" choices.
-  const supportQuestions: ListedQuestion[] = useMemo(() => {
-    const out: ListedQuestion[] = [];
-    for (const issue of result.issues) {
-      for (const label of support[issue.id] ?? []) {
-        if (label === NOT_SURE) {
-          const step = stepById.get(issue.connectedStepIds[0] ?? "");
-          out.push({
-            id: `s-${issue.id}-unsure`,
-            origin: "support",
-            relatedIssueIds: [issue.id],
-            text: step
-              ? `I'm not sure what would make “${step.action.replace(/[.]$/, "")}” easier for me. Who could help me figure it out?`
-              : `I'm not sure what would help with ${issue.title.toLowerCase()}. Who could help me figure it out?`,
-          });
-          continue;
-        }
-        const sc = issue.supportConditions.find((c) => c.label === label);
-        if (sc)
-          out.push({ id: `s-${issue.id}-${label}`, origin: "support", basis: "patient_choice", relatedIssueIds: [issue.id], text: sc.question });
-      }
-    }
-    return out;
-  }, [result.issues, support, stepById]);
-
-  // One question per idea; a patient-picked question wins over an AI-written duplicate.
-  const allQuestions: ListedQuestion[] = useMemo(
-    () => dedupeQuestions([...supportQuestions, ...result.questions.map((q) => ({ ...q, origin: "core" as const }))]),
-    [result.questions, supportQuestions],
+  // The patient's picks become questions; generated duplicates are merged (see question-assembly.ts).
+  const { supportQuestions, first, more, isIncluded, included } = useMemo(
+    () => assembleQuestions(result, support, choices, input.lifeContext),
+    [result, support, choices, input.lifeContext],
   );
-
-  // Presentation hierarchy only: every question stays available.
-  const { first, more } = useMemo(
-    () => prioritizeQuestions(allQuestions, result.issues, input.lifeContext),
-    [allQuestions, result.issues, input.lifeContext],
-  );
-  const firstIds = useMemo(() => new Set(first.map((q) => q.id)), [first]);
-  const isIncluded = (q: ListedQuestion) => choices[q.id] ?? includedByDefault(q, firstIds.has(q.id));
-  const included = [...first, ...more].filter(isIncluded);
 
   const explored = useMemo(
     () => new Set(Object.entries(support).filter(([, v]) => v.length > 0).map(([k]) => k)),

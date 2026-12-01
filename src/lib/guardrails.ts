@@ -93,7 +93,7 @@ export function tokenCoverage(a: string, b: string): number {
 }
 
 const DIFFICULTY_MARKERS =
-  /\b(hard|difficult|difficulty|trouble|struggl\w*|can'?t|cannot|unable|worr\w*|afford\w*|expensive|too much|no car|don'?t have|do not have|confus\w*|don'?t understand|do not understand|not sure|unsure|problem\w*|barrier\w*|tough|stress\w*|no time|need help|interpreter|translat\w*|scared|afraid|concern\w*|far from|miss\w*|lost|behind on|evict\w*|nowhere)\b/i;
+  /\b(hard|difficult|difficulty|trouble|struggl\w*|can'?t|cannot|unable|worr\w*|afford\w*|expensive|too much|no car|don'?t have|do not have|confus\w*|don'?t understand|do not understand|not sure|unsure|problem\w*|barrier\w*|tough|stress\w*|no time|need help|interpreter|translat\w*|scared|afraid|concern\w*|far from|miss\w*|lost|behind on|evict\w*|nowhere|overlap\w*|conflict\w*|clash\w*)\b/i;
 
 /**
  * Negated or positive phrasings that contain "difficulty" words but mean the
@@ -107,6 +107,9 @@ const NOT_A_DIFFICULTY: RegExp[] = [
   /\b(can|could|am able to|are able to|is able to)\s+afford\b/gi,
   /\b(haven'?t|have not|never)\s+missed\b/gi,
   /\bnot (worried|concerned)\b/gi,
+  // "Appointments don't overlap with my work", "no conflicts"
+  /\b(don'?t|do not|doesn'?t|does not|won'?t|will not|never|isn'?t|is not|aren'?t|are not|no longer)\s+(\w+\s+)?(overlap\w*|conflict\w*|clash\w*)\b/gi,
+  /\bno (\w+\s+)?(overlap|conflicts?|clash(es)?)\b/gi,
 ];
 
 export function withoutNegatedDifficulty(s: string): string {
@@ -126,7 +129,7 @@ export function hasDifficultyMarker(s: string | null | undefined): boolean {
  * Only a difficulty in the patient's own words can be labeled "You told us".
  */
 const BARRIER_MARKERS =
-  /\b(hard|harder|difficult|difficulty|trouble|struggl\w*|can'?t|cannot|unable|not able to|worr\w*|afford\w*|expensive|too much|too far|confus\w*|don'?t understand|do not understand|not sure how|problem\w*|barrier\w*|tough|stress\w*|no time|need help|scared|afraid|concern\w*|overwhelm\w*|miss(ed|ing)?|won'?t let|will not let|(doesn'?t|does not|don'?t|do not) let|not allowed|no way to|impossible|prevents?|keeps? me from)\b/i;
+  /\b(hard|harder|difficult|difficulty|trouble|struggl\w*|can'?t|cannot|unable|not able to|worr\w*|afford\w*|expensive|too much|too far|confus\w*|don'?t understand|do not understand|not sure how|problem\w*|barrier\w*|tough|stress\w*|no time|need help|scared|afraid|concern\w*|overwhelm\w*|miss(ed|ing)?|won'?t let|will not let|(doesn'?t|does not|don'?t|do not) let|not allowed|no way to|impossible|prevents?|keeps? me from|overlap\w*|conflict\w*|clash\w*)\b/i;
 
 export function expressesDifficulty(s: string | null | undefined): boolean {
   return !!s && BARRIER_MARKERS.test(withoutNegatedDifficulty(s));
@@ -239,7 +242,8 @@ const CONTRARY: Partial<Record<CategoryId, RegExp>> = {
   equipment_cost: /\b(already (have|got|own)|have what i need)\b/i,
   transportation: /\b(reliable transportation|can get there|can get to|(?<!(n'?t|not|never) )have a car|i drive|is close|is nearby|easy to get)\b/i,
   pharmacy_access: /\b(pharmacy is close|pharmacy is nearby|already picked up|picked up the medication)\b/i,
-  work_schedule: /\b(time that works|works for me|already scheduled|already booked)\b/i,
+  work_schedule:
+    /\b(time that works|works for me|already scheduled|already booked|(hours|schedule) (is|are) flexible|flexible (hours|schedule)|(don'?t|do not|doesn'?t|does not|won'?t|never) (overlap|conflict|clash)|no (scheduling )?conflicts?)\b/i,
   language_communication: /\b(understood|understand the|understand my|no concerns?|(don'?t|do not) have (any )?concerns)\b/i,
   understanding_instructions: /\b(understood|understand the|understand my)\b/i,
 };
@@ -428,6 +432,16 @@ const CERTAINTY_RANK: Record<Certainty, number> = { PATIENT_STATED: 2, POSSIBLE:
 /** Gaps in clinical instruction detail — outside LivedCare's feasibility scope on their own. */
 const CLINICAL_DETAIL_GAP =
   /\b(how often|how many times|what times?|which times?|when (should|do|to)|what time of day|frequency|how much (medication|medicine|insulin)|dose|dosage|target|range|what numbers?|normal reading|how long (should|do|to)|how many (days|weeks|readings))\b/i;
+
+/** A clinical-instruction question (frequency, timing, dose, targets, what to do with readings). */
+const CLINICAL_INSTRUCTION_Q =
+  /\b(how often|how many times|what times?|what time of day|frequency|dose|dosage|target (reading|range|number)s?|what (numbers?|readings?) (should|are|is)|what (should|do) i do (with|about|if) (the |my )?(readings?|numbers?|results?))\b/i;
+
+/** The patient's own words say they are unsure about their instructions. */
+const INSTRUCTION_UNSURE =
+  /\b((don'?t|do not|didn'?t|did not) (understand|know|remember)|not sure|unsure|confus\w*|unclear|need help (understanding|clarifying)|clarif\w*)\b/i;
+const INSTRUCTION_TOPIC =
+  /\b(how often|how much|how many|when|what time|times?|instructions?|directions?|readings?|numbers?|doses?|dosage)\b/i;
 
 export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): GuardedAnalysis {
   const ctx: Sanitizer = { events: [] };
@@ -755,10 +769,23 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
   // dose, timing) doesn't make a step "unclear" unless a concern the patient
   // raised touches it; nor does anything on a step the patient said is fine.
   // Practical gaps ("do you have what you need?") stay in scope.
+  // A clinical-detail gap is in scope only when the patient's own words question the
+  // instructions themselves — not merely because some concern (e.g. cost) touches the step.
   const hasConcern = (sid: string) => issues.some((i) => i.connectedStepIds.includes(sid));
+  const unsureClauses = lifeContext
+    .split(/[.;!?\n]+/)
+    .map((c) => c.trim())
+    .filter((c) => INSTRUCTION_UNSURE.test(c) && INSTRUCTION_TOPIC.test(c));
+  const asksAboutInstructions = (sid: string | null): boolean => {
+    const onStep = issues.filter((i) => !sid || i.connectedStepIds.includes(sid));
+    if (onStep.some((i) => i.category === "understanding_instructions")) return true;
+    return unsureClauses.some((c) => !sid || quoteMentionsStep(c, stepText(sid)));
+  };
   let keptAsWritten = 0;
   for (const st of steps) {
-    if (!st.isAmbiguous || hasConcern(st.id) || st.sourceText === clip(carePlan.trim(), 400)) continue;
+    if (!st.isAmbiguous || st.sourceText === clip(carePlan.trim(), 400)) continue;
+    const clinicalGap = !st.clarificationNote || CLINICAL_DETAIL_GAP.test(st.clarificationNote);
+    if (hasConcern(st.id) && (!clinicalGap || asksAboutInstructions(st.id))) continue;
     const clinicalOnly = !st.clarificationNote || CLINICAL_DETAIL_GAP.test(st.clarificationNote);
     if (!clinicalOnly && !fineSteps.has(st.id)) continue;
     st.isAmbiguous = false;
@@ -778,7 +805,7 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
     if (!question || question === "?" || GENERIC_QUESTION.test(question) || GENERIC_QUESTION.test(m.description)) continue;
     // Missing clinical detail (how often, dose, timing, targets) is for the care team's
     // instructions — out of scope unless a concern the patient raised touches that step.
-    if (CLINICAL_DETAIL_GAP.test(`${m.description} ${question}`) && !(stepId && hasConcern(stepId))) {
+    if (CLINICAL_DETAIL_GAP.test(`${m.description} ${question}`) && !asksAboutInstructions(stepId)) {
       keptAsWritten++;
       continue;
     }
@@ -788,13 +815,6 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       stepId,
       description: safeText(m.description, "Some details aren't clear yet.", ctx, "missing information"),
       question,
-    });
-  }
-
-  if (keptAsWritten > 0) {
-    ctx.events.push({
-      type: "kept_step_as_written",
-      detail: "Kept your care plan as written instead of flagging missing instruction details (like how often or when). Those are for your care team's instructions, not something LivedCare checks.",
     });
   }
 
@@ -815,6 +835,14 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       untraceable++;
       continue;
     }
+    // A clinical-instruction question needs the patient to question their instructions, not just a shared step.
+    if (CLINICAL_INSTRUCTION_Q.test(text)) {
+      const onSteps = related.flatMap((id) => issueById.get(id)!.connectedStepIds);
+      if (!(onSteps.length ? onSteps.some(asksAboutInstructions) : asksAboutInstructions(null))) {
+        keptAsWritten++;
+        continue;
+      }
+    }
     if (related.length > 0) {
       if (related.every((id) => preferenceOnly.has(id)) && INTERVENTION.test(text)) {
         untraceable++;
@@ -829,6 +857,12 @@ export function applyGuardrails(raw: AiAnalysis, input: GuardrailInput): Guarded
       addQ(text, [], "ambiguity");
     else if (planUncertain && areNearDuplicates(text, PLAN_UNCERTAINTY_QUESTION)) addQ(text, [], "plan_uncertainty");
     else untraceable++;
+  }
+  if (keptAsWritten > 0) {
+    ctx.events.push({
+      type: "kept_step_as_written",
+      detail: "Kept your care plan as written instead of flagging missing instruction details (like how often or when). Those are for your care team's instructions, not something LivedCare checks.",
+    });
   }
   if (untraceable > 0) {
     ctx.events.push({
