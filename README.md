@@ -91,7 +91,7 @@ analyze.ts (server-only)
   4. step status, roles, and resource categories computed in code
   ▼
 Browser renders the Care Plan Check
-  │  POST /api/resources {zip, categories}   ← only after barriers are shown
+  │  POST /api/resources {zip, categories, topic ids}   ← only after barriers are shown; never the patient's text
   ▼
 resources/service.ts → catalog pathways (57 reviewed records; routing in catalog.ts)
                      → providers (NYC Open Data* · NYC Benefits Platform (planned)) → NYC311 / 211 fallback

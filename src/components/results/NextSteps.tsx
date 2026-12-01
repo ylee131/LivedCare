@@ -60,7 +60,7 @@ export function NextSteps({
       icon: MapPin,
       title: "Find support",
       body: "Explore resource listings related to what you shared — or talk to a person.",
-      meta: "Uses your ZIP code only",
+      meta: "Uses your ZIP code and support topics, not the text you entered",
       tone: "warm" as const,
       onSelect: onSupport,
     }]),
